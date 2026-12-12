@@ -986,8 +986,8 @@ and matches the federation URL with the <a data-link-type="dfn" href="https://sa
 <a data-link-type="dfn" href="#issuer" id="ref-for-issuer⑥">issuers</a>.</p>
    <h3 class="heading settled" data-level="2.1" id="operator-metadata-document"><span class="secno">2.1. </span><span class="content">Operator metadata</span><a class="self-link" href="#operator-metadata-document"></a></h3>
    <p>A <a data-link-type="dfn" href="#federation-operator" id="ref-for-federation-operator">federation operator</a> serves its <dfn class="dfn-paneled" data-dfn-type="dfn" data-noexport id="operator-metadata">operator metadata</dfn> at the path
-<code>/.well-known/web-identity-federation</code> on the <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-origin" id="ref-for-concept-url-origin①">origin</a> of its federation’s URL. For the
-federation <code>https://atproto.com</code>, this is <code>https://atproto.com/.well-known/web-identity-federation</code>.</p>
+<code>/.well-known/federation-operator</code> on the <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-origin" id="ref-for-concept-url-origin①">origin</a> of its federation’s URL. For the
+federation <code>https://atproto.com</code>, this is <code>https://atproto.com/.well-known/federation-operator</code>.</p>
 <pre class="def highlight idl"><c- b>dictionary</c-> <dfn class="dfn-paneled idl-code" data-dfn-type="dictionary" data-export id="dictdef-identityfederationoperatormetadata"><code><c- g>IdentityFederationOperatorMetadata</c-></code></dfn> {
   <a data-link-type="idl-name" href="https://w3c-fedid.github.io/FedCM/#dictdef-identityproviderbranding" id="ref-for-dictdef-identityproviderbranding"><c- n>IdentityProviderBranding</c-></a> <a class="idl-code" data-link-type="dict-member" data-type="IdentityProviderBranding" href="#dom-identityfederationoperatormetadata-branding" id="ref-for-dom-identityfederationoperatormetadata-branding"><c- g>branding</c-></a>;
 };
@@ -1002,7 +1002,7 @@ federation <code>https://atproto.com</code>, this is <code>https://atproto.com/.
    </dl>
    <div class="example" id="example-operator-metadata">
     <a class="self-link" href="#example-operator-metadata"></a>
-The operator metadata at <code>https://atproto.com/.well-known/web-identity-federation</code>:
+The operator metadata at <code>https://atproto.com/.well-known/federation-operator</code>:
 
 
 <pre class="highlight language-json"><c- p>{</c->
@@ -1028,7 +1028,7 @@ the following steps. This returns an <code class="idl"><a data-link-type="idl" h
      <li data-md>
       <p>Let <var>url</var> be a new <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url" id="ref-for-concept-url">URL</a> with <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-scheme" id="ref-for-concept-url-scheme①">scheme</a> "<code>https</code>", <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-host" id="ref-for-concept-url-host">host</a> <var>federationUrl</var>’s
 <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-host" id="ref-for-concept-url-host①">host</a>, <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-port" id="ref-for-concept-url-port">port</a> <var>federationUrl</var>’s <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-port" id="ref-for-concept-url-port①">port</a>, and <a data-link-type="dfn" href="https://url.spec.whatwg.org/#concept-url-path" id="ref-for-concept-url-path">path</a>
-« "<code>.well-known</code>", "<code>web-identity-federation</code>" ».</p>
+« "<code>.well-known</code>", "<code>federation-operator</code>" ».</p>
      <li data-md>
       <p>Run the steps of <a data-link-type="dfn" href="https://w3c-fedid.github.io/FedCM/#fetch-the-config-file" id="ref-for-fetch-the-config-file">fetch the config file</a> that fetch the <a data-link-type="dfn" href="https://w3c-fedid.github.io/FedCM/#config-file" id="ref-for-config-file">config file</a> and convert it to an
 <code class="idl"><a data-link-type="idl" href="https://w3c-fedid.github.io/FedCM/#dictdef-identityproviderapiconfig" id="ref-for-dictdef-identityproviderapiconfig">IdentityProviderAPIConfig</a></code>, with <var>url</var> in place of the config URL, <var>globalObject</var>, and
@@ -1973,7 +1973,7 @@ asked for. The <code>sub</code> claim of the <a data-link-type="dfn" href="https
      <tr>
       <td><a data-link-type="dfn" href="#federation-operator" id="ref-for-federation-operator②">Federation operator</a>
       <td>
-    Serves <a data-link-type="dfn" href="#operator-metadata" id="ref-for-operator-metadata⑦">operator metadata</a> at <code>/.well-known/web-identity-federation</code> on the origin of its
+    Serves <a data-link-type="dfn" href="#operator-metadata" id="ref-for-operator-metadata⑦">operator metadata</a> at <code>/.well-known/federation-operator</code> on the origin of its
     <code class="idl"><a data-link-type="idl" href="#dom-identityproviderconfig-federation" id="ref-for-dom-identityproviderconfig-federation①②">federation</a></code> URL, including the federation’s
     <code class="idl"><a data-link-type="idl" href="#dom-identityfederationoperatormetadata-branding" id="ref-for-dom-identityfederationoperatormetadata-branding④">branding</a></code>.
 

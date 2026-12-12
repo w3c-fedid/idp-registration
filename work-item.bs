@@ -249,8 +249,8 @@ and matches the federation URL with the [=HVP issuer metadata/federations=] of
 ## Operator metadata ## {#operator-metadata-document}
 
 A [=federation operator=] serves its <dfn>operator metadata</dfn> at the path
-`/.well-known/web-identity-federation` on the [=url/origin=] of its federation's URL. For the
-federation `https://atproto.com`, this is `https://atproto.com/.well-known/web-identity-federation`.
+`/.well-known/federation-operator` on the [=url/origin=] of its federation's URL. For the
+federation `https://atproto.com`, this is `https://atproto.com/.well-known/federation-operator`.
 
 <xmp class="idl">
 dictionary IdentityFederationOperatorMetadata {
@@ -267,7 +267,7 @@ dictionary IdentityFederationOperatorMetadata {
 </dl>
 
 <div class="example" id="example-operator-metadata">
-The operator metadata at `https://atproto.com/.well-known/web-identity-federation`:
+The operator metadata at `https://atproto.com/.well-known/federation-operator`:
 
 ```json
 {
@@ -290,7 +290,7 @@ the following steps. This returns an {{IdentityFederationOperatorMetadata}} or f
     |federationUrl| is failure, or its [=url/scheme=] is not "`https`", return failure.
 1. Let |url| be a new [=/URL=] with [=url/scheme=] "`https`", [=url/host=] |federationUrl|'s
     [=url/host=], [=url/port=] |federationUrl|'s [=url/port=], and [=url/path=]
-    « "`.well-known`", "`web-identity-federation`" ».
+    « "`.well-known`", "`federation-operator`" ».
 1. Run the steps of [=fetch the config file=] that fetch the [=config file=] and convert it to an
     {{IdentityProviderAPIConfig}}, with |url| in place of the config URL, |globalObject|, and
     {{IdentityFederationOperatorMetadata}} in place of {{IdentityProviderAPIConfig}}. Return the
@@ -1111,7 +1111,7 @@ asked for. The `sub` claim of the [=HVT=] carries the user's
     Publishes the records that [=HVP resolution=] reads, which name the [=/issuer=]: a DID and a
     DID document with a `HandleVerification` service.
 <tr><td>[=Federation operator=]<td>
-    Serves [=operator metadata=] at `/.well-known/web-identity-federation` on the origin of its
+    Serves [=operator metadata=] at `/.well-known/federation-operator` on the origin of its
     {{IdentityProviderConfig/federation}} URL, including the federation's
     {{IdentityFederationOperatorMetadata/branding}}.
 <tr><td>[=RP=]<td>

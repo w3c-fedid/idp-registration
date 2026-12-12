@@ -73,7 +73,7 @@ await IdentityProvider.register("https://bsky.social");
 }
 ```
 
-The IdP lists the federations it belongs to, and each federation's operator decides how the federation is presented to users, and what kind of token its RPs get. It publishes both at `/.well-known/web-identity-federation` on the federation's URL, e.g. `https://atproto.com/.well-known/web-identity-federation`:
+The IdP lists the federations it belongs to, and each federation's operator decides how the federation is presented to users, and what kind of token its RPs get. It publishes both at `/.well-known/federation-operator` on the federation's URL, e.g. `https://atproto.com/.well-known/federation-operator`:
 
 ```javascript
 {
