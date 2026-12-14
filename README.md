@@ -135,9 +135,9 @@ A handle's IdP is resolved through the handle's DID document, which names it wit
 
 # Relationship to Delegation
 
-This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and the `format` parameter that says what kind of token the RP wants. Delegation defines one format, `userinfo+jwt`, whose authority is the IdP itself, so the RP has to trust the IdP by naming it with a `configURL`.
+This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and the `format` parameter that says what kind of token the RP wants. The tokens and the request for them are defined by [User Info Verifiable Credentials](https://github.com/w3c-fedid/delegation/blob/main/draft-goto-userinfo-vc.md), an Internet-Draft in the Delegation repo, which defines the `userinfo+jwt` format, whose authority is the IdP itself.
 
-This proposal extends Delegation with a new format, **`hvt+jwt`**, the handle verification token defined by HVP. Unlike a userinfo token, its authority isn't the IdP: it's whoever the handle names. So the browser and the RP can check, from the token alone, that the IdP is allowed to vouch for the handle. As a Delegation format, it defines:
+This proposal extends Delegation with a new format, **`hvt+jwt`**, the handle verification token that HVP defines on top of User Info Verifiable Credentials. Unlike a userinfo token, its authority isn't the IdP: it's whoever the handle names. So the browser and the RP can check, from the token alone, that the IdP is allowed to vouch for the handle. As a Delegation format, it defines:
 
 | | `hvt+jwt` |
 | :---- | :---- |

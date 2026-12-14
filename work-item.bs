@@ -23,6 +23,13 @@ Text Macro: IDP Identity Provider
 
 <pre class="biblio">
 {
+    "USERINFO-VC": {
+        "title": "User Info Verifiable Credentials",
+        "href": "https://w3c-fedid.github.io/delegation/draft-goto-userinfo-vc.html",
+        "authors": ["Sam Goto"],
+        "status": "Internet-Draft",
+        "publisher": "IETF"
+    },
     "ACCOUNT-REGISTRY": {
         "title": "Account Registry API",
         "href": "https://w3c-fedid.github.io/idp-registration/account-registry.html",
@@ -76,16 +83,12 @@ spec: fedcm; urlPrefix: https://w3c-fedid.github.io/FedCM/
 spec: delegation; urlPrefix: https://w3c-fedid.github.io/delegation/
     type: dfn
         text: format; url: format
-        text: type; for: format; url: format-type
         text: account ID member; for: format; url: format-account-id-member
-        text: authority check; for: format; url: format-authority-check
-        text: userinfo format; url: userinfo-format
         text: delegated credential; url: delegated-credential
         text: delegated config; url: delegated-config
         text: VC issuance endpoint; url: vc-issuance-endpoint
         text: select a format; url: select-a-format
         text: fetch a delegated credential; url: fetch-a-delegated-credential
-        text: verify an issued credential; url: verify-an-issued-credential
         text: present a delegated credential; url: present-a-delegated-credential
     type: dict-member
         for: IdentityProviderAPIConfig
@@ -94,6 +97,12 @@ spec: delegation; urlPrefix: https://w3c-fedid.github.io/delegation/
             text: jwks_uri; url: dom-identityproviderapiconfig-jwks_uri
         for: IdentityProviderRequestOptions
             text: format; url: dom-identityproviderrequestoptions-format
+spec: userinfo-vc; urlPrefix: https://w3c-fedid.github.io/delegation/draft-goto-userinfo-vc.html
+    type: dfn
+        text: type; for: format; url: token-types
+        text: authority check; for: format; url: token-types
+        text: userinfo format; url: userinfo-vc
+        text: token verification; url: token-verification
 spec: hvp; urlPrefix: https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html
     type: dfn
         text: HVP handle; url: handles
@@ -1149,14 +1158,14 @@ to [=fetch an identity assertion=] apply as they are:
 1. [=Fetch a delegated credential=] sends the [=format=] and the selected account's
     [=format/account ID member=] to the [=/issuer=]'s [=VC issuance endpoint=], which doesn't
     reveal the [=RP=] to the [=/issuer=].
-1. [=Verify an issued credential=] checks the credential, including the
+1. The [=token verification=] of [[USERINFO-VC]] checks the credential, including the
     [=format/authority check=] of its [=format=].
 1. [=Present a delegated credential=] binds the credential to the [=RP=]'s [=/origin=] and
     {{IdentityProviderRequestOptions/nonce}}.
 
 <div class="monkeypatch">
-In [=fetch a delegated credential=], after the step that runs [=verify an issued credential=],
-insert the following step:
+In [=fetch a delegated credential=], after the step that performs the [=token verification=] of
+[[USERINFO-VC]], insert the following step:
 
 1. If <var ignore>provider</var> is a [=registered provider=], and the `iss` claim of the
     Issuer-signed JWT of <var ignore>sdJwt</var> isn't the
@@ -1179,12 +1188,12 @@ What should it show the user if the check fails, for example because the account
 
 [[DELEGATION]] defines how the user agent obtains a [=delegated credential=] from an [=IDP=]
 without revealing the [=RP=] to it, and the [=formats=] that say what kind of
-[=delegated credential=] the [=RP=] gets. It defines one, the [=userinfo format=], whose authority
-is the [=IDP=] itself, so the [=RP=] has to trust the [=IDP=] by naming it with a
-{{IdentityProviderConfig/configURL}}.
+[=delegated credential=] the [=RP=] gets. The tokens themselves, and the request for them, are
+defined by companion Internet-Drafts: [[USERINFO-VC]] defines the request, and the
+[=userinfo format=], whose authority is the [=IDP=] itself.
 
 This specification extends [[DELEGATION]] with the [=hvt+jwt format=], the handle verification
-token ([=HVT=]) defined by [[HVP]]. Its authority isn't the [=/issuer=]: it's whoever the
+token ([=HVT=]) defined by [[HVP]] as a token type of [[USERINFO-VC]]. Its authority isn't the [=/issuer=]: it's whoever the
 [=/handle=] names. So the user agent and the [=RP=] can check, from the
 [=delegated credential=] alone, that the [=/issuer=] is allowed to vouch for the [=/handle=]. That's
 what makes it safe for an [=RP=] to accept [=delegated credentials=] from [=/issuers=] it has never
@@ -1198,7 +1207,8 @@ The <dfn>hvt+jwt format</dfn> is the [=format=] whose:
     [=/unique user identifier=] that it resolves to (for example, the handle's DID), in the
     clear, plus the user's profile claims, each of which is selectively disclosable, as for the
     [=userinfo format=]; and
-* [=format/authority check=] is [=check the authority of a handle verification token=].
+* [=format/authority check=] is the one that [[HVP]] defines, which [=check the authority of a
+    handle verification token=] restates.
 
 The request to the [=VC issuance endpoint=] is the same whether the user selected an account or
 typed a [=/handle=], for example `{"format": "hvt+jwt", "account_id": "@alice.example"}`. The
@@ -1245,10 +1255,10 @@ run the following steps. This returns success or failure.
 
 </div>
 
-Note: [=Verify an issued credential=] checks the [=/issuer=]'s signature in addition to this
+Note: The [=token verification=] of [[USERINFO-VC]] checks the [=/issuer=]'s signature in addition to this
 [=format/authority check=], as [=HVT verification=] does. The [=RP=] runs the same
 [=format/authority check=] itself when it verifies the [=delegated credential=], as described in
-[[DELEGATION]], and finds the [=/issuer=]'s {{IdentityProviderWellKnown/jwks_uri}} in the
+[[USERINFO-VC]], and finds the [=/issuer=]'s {{IdentityProviderWellKnown/jwks_uri}} in the
 [=/issuer metadata=] of the [=/origin=] in `iss`. The verification is the same whichever
 federation the [=RP=] asked for. The `sub` claim carries the user's
 [=resolution result/unique user identifier=], which the [=RP=] uses to identify the account.
@@ -1288,7 +1298,7 @@ federation the [=RP=] asked for. The `sub` claim carries the user's
     {{IdentityFederationOperatorMetadata/branding}}.
 <tr><td>[=RP=]<td>
     Passes a {{IdentityProviderConfig/federation}} and a nonce, and verifies the returned
-    [=delegated credential=] as described in [[DELEGATION]], including the
+    [=delegated credential=] as described in [[USERINFO-VC]], including the
     [=format/authority check=] of its [=format=].
 </table>
 
@@ -1360,8 +1370,8 @@ See also the privacy considerations of [[DELEGATION]] and [[HVP]].
 * **Registration isn't authority, verification is.** Any [=/origin=] can register itself, and its
     {{IdentityProviderAPIConfig/accounts_endpoint}} can return any [=/handles=]. That doesn't let
     it vouch for [=/handles=] it isn't authorized for: the user agent runs the
-    [=format/authority check=] of the [=hvt+jwt format=] when it
-    [=verify an issued credential|verifies=] the [=delegated credential=], and the [=RP=] runs it
+    [=format/authority check=] of the [=hvt+jwt format=] when it performs the
+    [=token verification=] of the [=delegated credential=], and the [=RP=] runs it
     again itself.
 * **Resolution of a typed handle isn't proof either.** An attacker who manipulates the user
     agent's resolution can make it end at an [=IDP=] of their choosing. That gets them the typed
