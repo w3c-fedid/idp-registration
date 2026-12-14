@@ -11,10 +11,10 @@ Abstract: This specification extends the Federated Credential Management API [[F
     the user agent can remember the user's identity providers (e.g. <code>https://bsky.social</code>), and so that relying parties can request <em>any</em>
     registered identity provider that belongs to a federation they accept, instead of
     enumerating identity providers. An identity provider is registered either by itself, with
-    the user's permission, or by the user typing a handle (e.g. <code>@alice.example</code>) that
-    resolves to it. The relying party receives a verifiable proof that the user controls the
-    handle: a delegated credential [[DELEGATION]] of a format that this specification defines,
-    based on the Handle Verification Protocol [[HVP]].
+    the user's permission, or by the user typing an identifier, such as a handle (e.g.
+    <code>@alice.example</code>), whose identity provider the user agent discovers. The relying
+    party receives a verifiable proof that the user controls the identifier: a delegated
+    credential [[DELEGATION]] of a format that the federation chooses.
 Markup Shorthands: markdown yes, css no
 Default Biblio Display: inline
 Text Macro: RP Relying Party
@@ -23,13 +23,6 @@ Text Macro: IDP Identity Provider
 
 <pre class="biblio">
 {
-    "USERINFO-VC": {
-        "title": "User Info Verifiable Credentials",
-        "href": "https://w3c-fedid.github.io/delegation/draft-goto-userinfo-vc.html",
-        "authors": ["Sam Goto"],
-        "status": "Internet-Draft",
-        "publisher": "IETF"
-    },
     "ACCOUNT-REGISTRY": {
         "title": "Account Registry API",
         "href": "https://w3c-fedid.github.io/idp-registration/account-registry.html",
@@ -48,6 +41,13 @@ Text Macro: IDP Identity Provider
         "title": "Handle Verification Protocol",
         "href": "https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html",
         "authors": ["Sam Goto"],
+        "status": "Internet-Draft",
+        "publisher": "IETF"
+    },
+    "EVP": {
+        "title": "Email Verification Protocol",
+        "href": "https://dickhardt.github.io/email-verification/draft-hardt-email-verification.html",
+        "authors": ["Dick Hardt", "Sam Goto"],
         "status": "Internet-Draft",
         "publisher": "IETF"
     }
@@ -83,7 +83,11 @@ spec: fedcm; urlPrefix: https://w3c-fedid.github.io/FedCM/
 spec: delegation; urlPrefix: https://w3c-fedid.github.io/delegation/
     type: dfn
         text: format; url: format
+        text: identifier member; for: format; url: format-identifier-member
         text: account ID member; for: format; url: format-account-id-member
+        text: verification; for: format; url: format-verification
+        text: issuer discovery; for: format; url: format-issuer-discovery
+        text: discover the issuer; url: discover-the-issuer
         text: delegated credential; url: delegated-credential
         text: delegated config; url: delegated-config
         text: VC issuance endpoint; url: vc-issuance-endpoint
@@ -95,22 +99,8 @@ spec: delegation; urlPrefix: https://w3c-fedid.github.io/delegation/
             text: vc_issuance_endpoint; url: dom-identityproviderapiconfig-vc_issuance_endpoint
             text: formats; url: dom-identityproviderapiconfig-formats
             text: jwks_uri; url: dom-identityproviderapiconfig-jwks_uri
-spec: userinfo-vc; urlPrefix: https://w3c-fedid.github.io/delegation/draft-goto-userinfo-vc.html
-    type: dfn
-        text: type; for: format; url: token-types
-        text: authority check; for: format; url: token-types
-        text: userinfo format; url: userinfo-vc
-        text: token verification; url: token-verification
-spec: hvp; urlPrefix: https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html
-    type: dfn
-        text: HVP handle; url: handles
-        text: HVP parsing; url: parsing
-        text: HVP normalized form; url: normalization
-        text: HVP resolution; url: resolution
-        text: authorized issuer; url: resolution
-        text: unique user identifier; url: resolution
-        text: HVT; url: hvt
-        text: HVT verification; url: hvt-verification
+        for: IdentityProviderAccount
+            text: handle; url: dom-identityprovideraccount-handle
 spec: login-status; urlPrefix: https://w3c-fedid.github.io/login-status/
     type: dfn
         text: Login Status map; url: login-status-map
@@ -186,20 +176,21 @@ allow-listing:
 
     </div>
 
-1. A user whose [=IDP=] isn't registered yet can **type a handle**, for example `@alice.example`.
-    The user agent [=check a typed handle|resolves it=] to its [=/issuer=] and offers to register
-    that [=/issuer=] ([=type your handle=]).
+1. A user whose [=IDP=] isn't registered yet can **type an identifier**, for example the handle
+    `@alice.example`. The user agent [=check a typed identifier|discovers=] its [=/issuer=] and
+    offers to register that [=/issuer=] ([=type an identifier=]).
 
 Both ways of registering add the same [=/origin=] to the [=IDP registry=]. What is registered is
-the [=IDP=], not a [=/handle=] or an account.
+the [=IDP=], not an identifier or an account.
 
 This specification builds on the Delegation API [[DELEGATION]], which defines how the user agent
 obtains a [=delegated credential=] from an [=IDP=] without revealing the [=RP=] to it, and binds it
-to the [=RP=] itself. It extends [[DELEGATION]] with the [=hvt+jwt format=]: the handle
-verification token of the Handle Verification Protocol [[HVP]], which defines what a [=/handle=]
-is and how it is resolved to the [=/issuer=] that the user has authorized to vouch for it. That
-lets the user agent and the [=RP=] check that the [=/issuer=] is allowed to vouch for the
-[=/handle=], without the [=RP=] knowing the [=/issuer=] in advance.
+to the [=RP=] itself. It doesn't depend on any specific [=format=]. Each [=format=] that
+[[DELEGATION]] supports defines what identifier the [=RP=] learns, such as a handle [[HVP]] or an
+email address [[EVP]], how the user agent discovers the [=/issuer=] of an identifier that the user
+types, and how the user agent and the [=RP=] check that the [=/issuer=] is an authority for it,
+without the [=RP=] knowing the [=/issuer=] in advance. The examples in this specification use the
+atproto federation, whose [=/issuers=] issue `hvt+jwt` [[HVP]], which vouches for a handle.
 
 <div class="example" id="example-idp-register">
 After Alice signs in on `https://social.example`, the [=IDP=] sets its login status and registers
@@ -230,7 +221,8 @@ issues, and which federations its accounts belong to:
 }
 ```
 
-And its {{IdentityProviderAPIConfig/accounts_endpoint}} includes her [=/handle=] on her account:
+And its {{IdentityProviderAPIConfig/accounts_endpoint}} includes her handle on her account, in
+the {{IdentityProviderAccount/handle}} member that [[DELEGATION]] defines for `hvt+jwt`:
 
 ```json
 {
@@ -268,7 +260,9 @@ responsible for:
     is defined by [[DELEGATION]] and by each [=format=], and is the same for every federation.
 * Choosing the [=formats=] of the [=delegated credentials=] that [=RPs=] in the federation get:
     ones that every [=RP=] in the federation can verify and that every [=/issuer=] in it issues.
-    The [=federation operator=] coordinates with them when it adds one.
+    The [=federation operator=] coordinates with them when it adds one. The [=formats=] also
+    decide what identifier the [=RP=] learns, and how the user agent finds the [=/issuer=] of an
+    identifier that the user types ([=format/issuer discovery=]).
 * Publishing [=operator metadata=] about the federation, such as its
     [=federation branding|branding=], which the user agent uses in its UI ([[#presentation]]), and
     its {{IdentityFederationOperatorMetadata/formats}}.
@@ -297,7 +291,7 @@ dictionary IdentityFederationOperatorMetadata {
         {{IdentityProviderBranding/icons}}, {{IdentityProviderBranding/background_color}}, and
         {{IdentityProviderBranding/color}}.
     :   <dfn>formats</dfn>
-    ::  The [=format/types=] of the [=formats=] that [=RPs=] in the federation get, in the
+    ::  The [=formats=] that [=RPs=] in the federation get, in the
         federation's order of preference, for example `["hvt+jwt"]`. The user agent requests,
         from each [=/issuer=], the first of these that the [=/issuer=] lists in its
         {{IdentityProviderWellKnown/formats}} ([=choose a format=]).
@@ -391,48 +385,15 @@ This specification uses the following terms for the [=IDPs=] that the user agent
     `https://sgo.to`. An [=/issuer=]'s [=/issuer metadata=] is read from its [=/origin=], for
     example `https://pds.sgo.to`.
 
-[[HVP]] defines the [=/handles=] that the user can type, and that the [=hvt+jwt format=] vouches
-for, and how they are parsed and resolved. This specification uses the following terms for them:
-
-* A <dfn>handle</dfn> is an [=HVP handle=]: a domain handle, such as `@alice.example`, in its
-    [=HVP normalized form=], such as `alice.example`. The user
-    agent displays it with a leading `@`. A handle isn't necessarily permanent: a user can change
-    it, or move it to another [=IDP=].
-* To <dfn>parse a handle</dfn> given a [=string=] |input|, run the steps of [=HVP parsing=] on
-    |input|, and return the resulting [=/handle=], or failure if they fail.
-* Two [=strings=] <dfn lt="handles match">match as handles</dfn> if [=parse a handle|parsing=]
-    each of them succeeds and produces the same [=/handle=]. This is the only comparison used on
-    handles. It is applied to an account's {{IdentityProviderAccount/handle}}, and never to its
-    {{IdentityProviderAccount/username}} or {{IdentityProviderAccount/email}}.
-* <dfn lt="resolve a handle">Resolution</dfn> runs [=HVP resolution=] on a [=/handle=], and produces
-    a <dfn>resolution result</dfn> or failure. A [=resolution result=] has the following items:
-
-    <dl dfn-for="resolution result">
-        :   <dfn>issuer</dfn>
-        ::  The [=authorized issuer=] of the handle: the [=/origin=] of its [=/issuer=].
-        :   <dfn>unique user identifier</dfn>
-        ::  The [=/unique user identifier=] that the handle resolves to: a DID.
-    </dl>
-
-<div algorithm="resolve a handle">
-To [=resolve a handle=] given a [=/handle=] |handle| and a <var ignore>globalObject</var>, run the steps of
-[=HVP resolution=] on |handle|. If they fail, return failure. Otherwise, return a
-[=resolution result=] whose [=resolution result/issuer=] is the [=authorized issuer=] that they
-produced, and whose [=resolution result/unique user identifier=] is the
-[=/unique user identifier=] that they produced.
-
-</div>
-
-
 Each [=user agent=] has a global, persistent <dfn>IDP registry</dfn>, an initially empty
 [=ordered set=] of the [=/origins=] of the [=/issuers=] that the user uses to sign in.
 
 An [=/issuer=] is added to the [=IDP registry=] in the same way whether it registered itself
-with {{IdentityProvider/register()}} or the user typed a [=/handle=] that resolves to it
-([=type your handle=]). The user agent doesn't record which one did.
+with {{IdentityProvider/register()}} or the user typed an identifier whose [=/issuer=] it is
+([=type an identifier=]). The user agent doesn't record which one did.
 
 The [=IDP registry=] stores only [=/origins=]. It doesn't store the [=/issuer=]'s
-[=/issuer metadata=], any [=/handles=], or any accounts. The user agent
+[=/issuer metadata=], any identifiers, or any accounts. The user agent
 [=fetch the issuer metadata|fetches the issuer metadata=] whenever it needs it, and obtains
 accounts from the [=/issuer=] when needed.
 
@@ -460,8 +421,8 @@ To <dfn>remove from the IDP registry</dfn> given an [=/origin=] |origin|, [=list
 </div>
 
 The user agent SHOULD let the user see the [=IDP registry=] and remove [=/issuers=] from
-it (by running [=remove from the IDP registry=]), for example to remove one that a mistyped handle
-resolved to.
+it (by running [=remove from the IDP registry=]), for example to remove one that a mistyped
+identifier led to.
 
 Note: The [=IDP registry=] is deliberately separate from the [[LOGIN-STATUS|login status]] (and
 from the [[ACCOUNT-REGISTRY|account registry]], when supported). The login status records whether
@@ -490,10 +451,10 @@ partial interface IdentityProvider {
 </xmp>
 
 An [=IDP=] registers its [=/origin=], such as `"https://bsky.social"`, and has to call
-{{IdentityProvider/register()}} from it. It doesn't register a config URL, a [=/handle=], or an
+{{IdentityProvider/register()}} from it. It doesn't register a config URL, an identifier, or an
 account: the user agent reads everything it needs from the [=/issuer metadata=] of that
-[=/origin=]. An [=IDP=] registering itself and the user typing a [=/handle=] that resolves to it
-([[#user-registration]]) add the same [=/origin=] to the [=IDP registry=].
+[=/origin=]. An [=IDP=] registering itself and the user typing an identifier whose [=/issuer=] it
+is ([[#user-registration]]) add the same [=/origin=] to the [=IDP registry=].
 
 <div algorithm>
 To <dfn>parse an issuer origin</dfn> given a [=string=] |input|, run the following steps. This
@@ -559,8 +520,9 @@ to sign in. It returns whether the user agreed.
     {{IdentityProviderBranding/name}} of its [=registered provider/issuer metadata=]'s
     {{IdentityProviderWellKnown/branding}}, so that the user knows which [=IDP=] they are saving.
 * If |accounts| [=list/is empty|isn't empty=], the prompt SHOULD show the
-    {{IdentityProviderAccount/name}}, {{IdentityProviderAccount/picture}}, and
-    {{IdentityProviderAccount/handle}} of |accounts|[0].
+    {{IdentityProviderAccount/name}} and {{IdentityProviderAccount/picture}} of |accounts|[0], and
+    its identifier: the value of the [=format/identifier member=], if any, of the [=format=] that
+    [=select a format=] returns for |provider|'s [=registered provider/config=].
 * The user agent MAY require [=transient activation=] before showing the prompt, MAY rate-limit
     it, and MAY remember that the user declined and not ask again.
 
@@ -597,7 +559,7 @@ run the following steps:
 </div>
 
 {{IdentityProvider/unregister()}} removes the [=/issuer=] whether it registered itself or the
-user typed a [=/handle=] that resolves to it. It resolves
+user typed an identifier whose [=/issuer=] it is. It resolves
 the same way whether or not the [=/issuer=] was in the [=IDP registry=], so that it doesn't
 reveal whether the user had registered it.
 
@@ -625,7 +587,7 @@ partial dictionary IdentityProviderWellKnown {
     ::  The URL of the [=/issuer=]'s JSON Web Key Set, relative to the [=well-known file=], as
         for {{IdentityProviderAPIConfig/jwks_uri}} [[DELEGATION]].
     :   <dfn>formats</dfn>
-    ::  The [=format/types=] of the [=formats=] that the [=/issuer=] issues, as for
+    ::  The [=formats=] that the [=/issuer=] issues, as for
         {{IdentityProviderAPIConfig/formats}} [[DELEGATION]], for example `["hvt+jwt"]`.
     :   <dfn>federations</dfn>
     ::  The URLs of the federations that the [=/issuer=]'s accounts belong to ([[#federations]]).
@@ -640,37 +602,35 @@ it has no config URL.
 Note: Because the [=formats=] and federations are in the [=/issuer metadata=] rather than passed
 to {{IdentityProvider/register()}}, an [=IDP=] doesn't need to register again when they change.
 
-## Account handles ## {#account-handles}
+## Account identifiers ## {#account-identifiers}
 
-<xmp class="idl">
-partial dictionary IdentityProviderAccount {
-  USVString handle;
-};
-</xmp>
-
-<dl dfn-type="dict-member" dfn-for="IdentityProviderAccount">
-    :   <dfn>handle</dfn>
-    ::  The account's [=/handle=], as it is displayed, with a leading `@`, for example
-        `"@alice.example"`. The user agent shows it in the account chooser, [=parse a
-        handle|parses=] it to get its [=HVP normalized form=], uses it
-        to match the account with a typed [=/handle=] ([=find matching accounts=]), and sends it
-        as the `account_id` of a [=delegated credential=] of the [=hvt+jwt format=]
-        ([[#hvt-format]]).
-</dl>
-
-Note: This is separate from {{IdentityProviderAccount/username}}, which an [=IDP=] can use for
-any display name it likes. An account can have both.
+Each [=format=] that [[DELEGATION]] supports defines its [=format/identifier member=]: the
+{{IdentityProviderAccount}} member that holds the identifier that the [=RP=] learns. For example,
+it is {{IdentityProviderAccount/email}} for `evt+jwt`, and {{IdentityProviderAccount/handle}},
+such as `"@alice.example"`, for `hvt+jwt`. The user agent shows it in the account chooser, and
+uses it to match accounts with a typed identifier ([=find matching accounts=]).
 
 <div algorithm>
-To <dfn>find matching accounts</dfn> given a [=list=] of {{IdentityProviderAccount}}s |accounts|
-and a [=/handle=] |handle|, return the [=list/items=] of |accounts| whose
-{{IdentityProviderAccount/handle}} [=map/exists=] and [=handles match|matches=] |handle|.
+To <dfn>find matching accounts</dfn> given a [=list=] of {{IdentityProviderAccount}}s |accounts|,
+a [=registered provider=] |provider|, and an identifier |identifier|, run the following steps.
+This returns a [=list=] of {{IdentityProviderAccount}}s.
+
+1. Let |format| be the only [=list/item=] of |provider|'s
+    [=registered provider/config=]["{{IdentityProviderAPIConfig/formats}}"].
+1. If |format| has no [=format/identifier member=], return an empty [=list=].
+1. Return the [=list/items=] of |accounts| whose |format|'s [=format/identifier member=]
+    [=map/exists=] and is |identifier|.
 
 </div>
 
+Issue: Some identifiers have more than one form, such as `@alice.example` and `alice.example`
+for a handle, or an email address whose domain differs in case. Should each [=format=] define how
+to compare its identifiers?
+
 <div class="monkeypatch">
-Change the definition of [=displayable=] so that an account with its
-{{IdentityProviderAccount/handle}} set is also [=displayable=].
+Change the definition of [=displayable=] so that an account of a provider whose [=config file=]
+is a [=delegated config=] is also [=displayable=] if it has the [=format/identifier member=] of the
+[=format=] that [=select a format=] returns for that [=config file=].
 
 </div>
 
@@ -678,24 +638,24 @@ Change the definition of [=displayable=] so that an account with its
 # User-initiated Registration # {#user-registration}
 <!-- ============================================================ -->
 
-A user whose [=/issuer=] isn't in the [=IDP registry=] yet can register it by typing a
-[=/handle=]. The user agent decides when to allow users to [=type your handle=], for example when
-an [=RP=] makes a [=federation request=] ([[#account-selection]]). The user agent
-[=check a typed handle|checks=] that the typed handle [=resolve a handle|resolves=] to an
-[=/issuer=] that belongs to the federation the caller accepts, and offers to add that [=/issuer=]
-to the [=IDP registry=].
+A user whose [=/issuer=] isn't in the [=IDP registry=] yet can register it by typing an
+identifier, such as a handle. The user agent decides when to allow users to
+[=type an identifier=], for example when an [=RP=] makes a [=federation request=]
+([[#account-selection]]). The user agent [=check a typed identifier|discovers=] the identifier's
+[=/issuer=], as the [=formats=] of the federation define, checks that it belongs to the federation
+the caller accepts, and offers to add that [=/issuer=] to the [=IDP registry=].
 
 <div algorithm>
-To <dfn>type your handle</dfn> given a [=federation request=] |federationRequest|, an
+To <dfn>type an identifier</dfn> given a [=federation request=] |federationRequest|, an
 {{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, and a |globalObject|, run the
 following steps. This returns a [=registered provider=] or null.
 
-1. Show UI that asks the user to type a handle. The user agent MAY offer suggestions from its own
-    local data (such as the [=/handle|handles=] the user typed before). It MUST NOT
-    send network requests while the user types.
+1. Show UI that asks the user to type an identifier, such as a handle. The user agent MAY offer
+    suggestions from its own local data (such as the identifiers the user typed before). It MUST
+    NOT send network requests while the user types.
 1. Wait for the user to submit a [=string=] |input|, or to cancel. If the user cancels, return
     null.
-1. Let |provider| be the result of [=check a typed handle=] with |input|, |federationRequest|,
+1. Let |provider| be the result of [=check a typed identifier=] with |input|, |federationRequest|,
     |operatorMetadata|, and |globalObject|.
 1. If |provider| is failure, tell the user that no account provider was found for |input|, and go
     back to the first step.
@@ -705,7 +665,7 @@ following steps. This returns a [=registered provider=] or null.
     |provider|'s [=registered provider/issuer=].
 
     Note: The user agent MAY combine this with the UI of the first step, so that submitting the
-    [=/handle=] has the same effect as agreeing to [=ask to save an IdP|save=] its [=/issuer=]
+    identifier has the same effect as agreeing to [=ask to save an IdP|save=] its [=/issuer=]
     after {{IdentityProvider/register()}}. The choice is stored before sign-in, so that it's
     remembered even if sign-in fails or the user abandons it.
 1. Return |provider|.
@@ -713,28 +673,39 @@ following steps. This returns a [=registered provider=] or null.
 </div>
 
 <div algorithm>
-To <dfn>check a typed handle</dfn> given a [=string=] |input|, a [=federation request=]
+To <dfn>check a typed identifier</dfn> given a [=string=] |input|, a [=federation request=]
 |federationRequest|, an {{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, and a
 |globalObject|, run the following steps. This returns a [=registered provider=] or failure.
 
-1. Let |handle| be the result of [=parse a handle=] with |input|. If |handle| is failure, return
-    failure.
-1. Let |result| be the result of [=resolve a handle=] with |handle| and |globalObject|. If
-    |result| is failure, return failure.
-1. Let |provider| be the result of [=create a registered provider=] with |result|'s
-    [=resolution result/issuer=], |federationRequest|, and |globalObject|. If |provider| is
+1. If |operatorMetadata| is null, or
+    |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
+    return failure.
+1. Let |formats| be the [=list/items=] of
+    |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] that the user agent
+    supports.
+1. Let |result| be the result of [=discover the issuer=] of |input| with |formats|. If |result| is
     failure, return failure.
+1. Let (|format|, |identifier|, |issuer|) be |result|.
+1. Let |provider| be the result of [=create a registered provider=] with |issuer|,
+    |federationRequest|, and |globalObject|. If |provider| is failure, return failure.
 
-    Note: This fetches the [=/issuer metadata=] from the [=authorized issuer=]'s [=/origin=], the
+    Note: This fetches the [=/issuer metadata=] from the discovered [=/issuer=]'s [=/origin=], the
     same way as for a registered [=/issuer=].
 1. If [=match a federation request=] with |provider|, |federationRequest|, and |operatorMetadata|
     returns failure, return failure.
-1. Set |provider|'s [=registered provider/typed handle=] to |handle|.
+1. If |provider|'s [=registered provider/issuer metadata=]["{{IdentityProviderWellKnown/formats}}"]
+    doesn't [=list/contain=] |format|, return failure.
+1. Set |provider|'s [=registered provider/config=]["{{IdentityProviderAPIConfig/formats}}"] to
+    « |format| ».
+
+    Note: This way, the [=RP=] gets a [=delegated credential=] of the [=format=] whose identifier
+    the user typed, even if the [=/issuer=] also issues a [=format=] that the federation prefers.
+1. Set |provider|'s [=registered provider/typed identifier=] to |identifier|.
 1. Return |provider|.
 
 </div>
 
-Note: [=Type your handle=] doesn't deal with accounts. It only finds, and offers to register, an
+Note: [=Type an identifier=] doesn't deal with accounts. It only finds, and offers to register, an
 [=/issuer=]. Showing its accounts and signing in with it is up to the caller
 ([[#account-selection]]).
 
@@ -788,8 +759,7 @@ returns a [=string=] or failure.
     |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
     return failure.
 1. [=list/For each=] |format| of |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"]:
-    if |formats| [=list/contains=] |format|, and the user agent supports a [=format=] whose
-    [=format/type=] is |format|, return |format|.
+    if |formats| [=list/contains=] |format|, and the user agent supports |format|, return |format|.
 1. Return failure.
 
 </div>
@@ -841,7 +811,7 @@ In [=create an IdentityCredential=], insert the following steps immediately afte
 ## Registered providers ## {#registered-providers}
 
 A <dfn>registered provider</dfn> is an {{IdentityProviderRequestOptions}} that the user agent
-creates for a registered [=/issuer=], or for the [=/issuer=] of a typed [=/handle=], rather than
+creates for a registered [=/issuer=], or for the [=/issuer=] of a typed identifier, rather than
 one the [=RP=] passed.
 It has no {{IdentityProviderConfig/configURL}}. The user agent keeps the following associated with
 it:
@@ -858,8 +828,9 @@ it:
         {{IdentityProviderAPIConfig/vc_issuance_endpoint}}, a
         {{IdentityProviderAPIConfig/jwks_uri}}, and {{IdentityProviderAPIConfig/formats}}, so it is
         a [=delegated config=] [[DELEGATION]].
-    :   <dfn>typed handle</dfn>
-    ::  The [=/handle=] that the user typed to find this [=/issuer=], or null. Initially null.
+    :   <dfn>typed identifier</dfn>
+    ::  The identifier that the user typed to find this [=/issuer=], as [=discover the issuer=]
+        returned it, or null. Initially null.
     :   <dfn>accounts</dfn>
     ::  A [=list=] of {{IdentityProviderAccount}}s, from [=get the registered accounts=].
     :   <dfn>offered as a choice</dfn>
@@ -967,8 +938,7 @@ To <dfn>match a federation request</dfn> given a [=registered provider=] |provid
 1. Set |provider|'s [=registered provider/config=]["{{IdentityProviderAPIConfig/formats}}"] to
     « |format| ».
 
-    Note: This way, [=select a format=] [[DELEGATION]] returns the [=format=] whose
-    [=format/type=] is |format| for |provider|.
+    Note: This way, [=select a format=] [[DELEGATION]] returns |format| for |provider|.
 1. Return success.
 
 </div>
@@ -985,27 +955,17 @@ To <dfn>get the registered accounts</dfn> given an {{IdentityProviderAPIConfig}}
 
 </div>
 
-<div class="monkeypatch">
-In [=filter accounts=], insert the following step before the step that returns
-<var ignore>accountList</var>:
-
-1. If |provider| is a [=registered provider=], remove from <var ignore>accountList</var> every
-    account that doesn't have the [=format/account ID member=] of the [=format=] whose
-    [=format/type=] is the only [=list/item=] of |provider|'s [=registered provider/config=]["{{IdentityProviderAPIConfig/formats}}"]:
-    for the [=hvt+jwt format=], every account whose {{IdentityProviderAccount/handle}} doesn't
-    [=map/exist=].
-
-Note: This way, every account in the account chooser has the identifier that the [=RP=] will
-learn, such as a [=/handle=]. Like the other filters, it runs after the account pictures are
-fetched, so that the [=IDP=] can't tell from the picture fetches which accounts were kept.
-
-</div>
+Note: Because a [=registered provider=]'s [=registered provider/config=] is a [=delegated config=]
+whose {{IdentityProviderAPIConfig/formats}} has only the [=format=] that
+[=match a federation request=] chose, the changes that [[DELEGATION]] makes to [=filter accounts=]
+remove every account that doesn't have that [=format=]'s [=format/identifier member=]. This way, every account in the account chooser has the identifier
+that the [=RP=] will learn, such as a handle.
 
 Note: Once the user has registered an [=/issuer=], all of its accounts are offered to [=RPs=],
 including accounts that the user signs in to later, because the user agreed to the [=/issuer=]
-(with {{IdentityProvider/register()}}, or by typing a [=/handle=]), rather than to one account.
-An account whose [=/handle=] the [=/issuer=] isn't authorized for can't be used: its
-[=delegated credential=] fails the [=format/authority check=] ([[#hvt-issuance]]).
+(with {{IdentityProvider/register()}}, or by typing an identifier), rather than to one account.
+An account whose identifier the [=/issuer=] isn't an authority for can't be used: its
+[=delegated credential=] fails the [=format/verification=] of its [=format=] ([[#issuance]]).
 
 <div algorithm>
 To <dfn>gather registered providers</dfn> given a [=federation request=] |federationRequest|, an
@@ -1031,7 +991,8 @@ steps. This returns a [=list=] of [=registered providers=].
 </div>
 
 Note: [=Gather registered providers=] fetches each registered [=/issuer=]'s [=/issuer metadata=],
-without credentials, but not its accounts. It doesn't resolve any [=/handles=].
+without credentials, but not its accounts. It doesn't run any [=format/issuer discovery=] or
+[=format/verification=].
 [=Create an IdentityCredential=]
 then fetches each [=registered provider=]'s accounts like any other [=IDP=]'s: the user agent
 checks its login status, fetches its accounts, and shows the same UI
@@ -1057,47 +1018,49 @@ unchanged.
 
 ## Account selection ## {#account-selection}
 
-A <dfn>handle chip</dfn> for a [=/handle=] |handle|, a [=registered provider=] |provider|, and an
+An <dfn>identifier chip</dfn> for an identifier |identifier|, a [=registered provider=] |provider|, and an
 {{IdentityProviderBranding}} or null |federationBranding| is a user agent UI element that
 represents an account the user hasn't signed in to yet:
 
-* Its primary label is |handle|, displayed with a leading `@`.
+* Its primary label is |identifier|, for example a handle such as `@alice.example`.
 * If |federationBranding| is not null, it SHOULD show it, as described in [[#branding]]: for
     example, the federation's icon, and its {{IdentityProviderBranding/name}} as secondary text.
     Otherwise, it uses a generic icon.
 * It MAY show the [=origin/host=] of |provider|'s [=registered provider/issuer=] as secondary
     text, so that the user knows where they'll sign in.
 
-Accounts of [=registered providers=] are shown the same way FedCM shows accounts, each with its
-{{IdentityProviderAccount/handle}} as its identifier. If
+Accounts of [=registered providers=] are shown the same way FedCM shows accounts, each with the
+value of its [=format/identifier member=] ([[#account-identifiers]]), such as its
+{{IdentityProviderAccount/handle}}, as its identifier. If
 |federationBranding| is not null, the user agent MAY add its icon as a badge.
 
 The user agent MAY also use |federationBranding| elsewhere in the dialog, for example to title it
 with the federation's {{IdentityProviderBranding/name}} ("Sign in with your Atmosphere account"),
-and in the UI that allows users to [=type your handle=].
+and in the UI that allows users to [=type an identifier=].
 
-<div algorithm="sign in with a handle">
-To <dfn>sign in with a handle</dfn> given a [=/handle=] |handle|, a [=registered provider=]
+<div algorithm="sign in with an identifier">
+To <dfn>sign in with an identifier</dfn> given an identifier |identifier|, a [=registered provider=]
 |provider|, and a |globalObject|, run the following steps. This returns an
 {{IdentityProviderAccount}} or failure.
 
 1. Let |loginProvider| be a copy of |provider|. If |loginProvider|'s
-    {{IdentityProviderRequestOptions/loginHint}} is empty, set it to |handle|.
+    {{IdentityProviderRequestOptions/loginHint}} is empty, set it to |identifier|.
 
     Note: [=Show an IDP login dialog=] sends |loginProvider|'s
     {{IdentityProviderRequestOptions/loginHint}} to the [=IDP=] as `login_hint`. Only the login
-    dialog uses |loginProvider|, so that the [=/handle=] doesn't also filter the accounts that are
+    dialog uses |loginProvider|, so that the identifier doesn't also filter the accounts that are
     fetched afterwards.
 1. Let |result| be the result of [=show an IDP login dialog=] with |provider|'s
     [=registered provider/config=], |loginProvider|, and |globalObject|.
 1. If |result| is failure, return failure.
 1. Let |matches| be the result of [=find matching accounts=] with the result of
     [=get the registered accounts=] with |provider|'s [=registered provider/config=], |provider|,
-    and |globalObject|, and with |handle|.
+    and |globalObject|, and with |provider| and |identifier|.
 1. If |matches|'s [=list/size=] is 1, return |matches|[0].
 1. If |matches|'s [=list/size=] is greater than 1, let the user choose one of |matches| and
     return it. If the user cancels, return failure.
-1. Tell the user that the account they signed in with doesn't match |handle|, and return failure.
+1. Tell the user that the account they signed in with doesn't match |identifier|, and return
+    failure.
 
 </div>
 
@@ -1109,41 +1072,42 @@ Change the step "If |providerMap| [=map/is empty=], return (failure, false)" to:
 1. If |providerMap| [=map/is empty=]:
     1. If |federationRequest| is null, or <var ignore>mode</var> is not
         {{IdentityCredentialRequestOptionsMode/active}}, return (failure, false).
-    1. Otherwise, the user agent MAY continue, only allowing users to [=type your handle=].
+    1. Otherwise, the user agent MAY continue, only allowing users to [=type an identifier=].
 
 After the "Build UI" step, add the following step:
 
-1. If |federationRequest| is not null, the user agent SHOULD allow users to [=type your handle=].
-    If the user chooses to:
-    1. Let |provider| be the result of [=type your handle=] with |federationRequest|,
+1. If |federationRequest| is not null, the user agent SHOULD allow users to
+    [=type an identifier=]. If the user chooses to:
+    1. Let |provider| be the result of [=type an identifier=] with |federationRequest|,
         |operatorMetadata|, and |globalObject|. If |provider| is null, return to the dialog.
-    1. Let |handle| be |provider|'s [=registered provider/typed handle=].
+    1. Let |identifier| be |provider|'s [=registered provider/typed identifier=].
     1. Set |provider|'s [=registered provider/accounts=] to the result of
         [=find matching accounts=] with the result of [=get the registered accounts=] with
         |provider|'s [=registered provider/config=], |provider|, and |globalObject|, and with
-        |handle|.
+        |provider| and |identifier|.
     1. If |provider|'s [=registered provider/accounts=] is not empty, show each of them.
-        Otherwise, show a [=handle chip=] for |handle|, |provider|, and
+        Otherwise, show an [=identifier chip=] for |identifier|, |provider|, and
         |federationBranding|.
     1. Wait for the user to select one of them, or to cancel. If the user cancels, return to the
         dialog.
     1. If the user selected an account, let |account| be that account. Otherwise, let |account|
-        be the result of [=sign in with a handle=] with |handle|, |provider|, and |globalObject|,
+        be the result of [=sign in with an identifier=] with |identifier|, |provider|, and
+        |globalObject|,
         and if |account| is failure, return to the dialog.
     1. Set <var ignore>selectedAccount</var> to |account| and <var ignore>permission</var> to true,
         set the relevant provider to |provider| and the relevant config to |provider|'s
         [=registered provider/config=], and close the dialog.
 
     Note: The user agent can reuse the results of [=create a registered provider=] from
-    [=type your handle=], rather than repeating them.
+    [=type an identifier=], rather than repeating them.
 
 </div>
 
-## Issuing the credential ## {#hvt-issuance}
+## Issuing the credential ## {#issuance}
 
 When the user selects an account of a [=registered provider=], the [=RP=] receives a
-[=delegated credential=] [[DELEGATION]] of the [=format=] chosen by [=match a federation request=],
-such as the [=hvt+jwt format=] ([[#hvt-format]]), rather than the token of [[FEDCM]]'s
+[=delegated credential=] [[DELEGATION]] of the [=format=] chosen by [=match a federation request=]
+(or by [=check a typed identifier=]), such as `hvt+jwt`, rather than the token of [[FEDCM]]'s
 {{IdentityProviderAPIConfig/id_assertion_endpoint}}. A [=registered provider=]'s
 [=registered provider/config=] is a [=delegated config=], so the changes that [[DELEGATION]] makes
 to [=fetch an identity assertion=] apply as they are:
@@ -1151,14 +1115,14 @@ to [=fetch an identity assertion=] apply as they are:
 1. [=Fetch a delegated credential=] sends the [=format=] and the selected account's
     [=format/account ID member=] to the [=/issuer=]'s [=VC issuance endpoint=], which doesn't
     reveal the [=RP=] to the [=/issuer=].
-1. The [=token verification=] of [[USERINFO-VC]] checks the credential, including the
-    [=format/authority check=] of its [=format=].
+1. The [=format/verification=] of the [=format=] checks the credential, including that the
+    [=/issuer=] is an authority for its claims.
 1. [=Present a delegated credential=] binds the credential to the [=RP=]'s [=/origin=] and
     {{IdentityProviderRequestOptions/nonce}}.
 
 <div class="monkeypatch">
-In [=fetch a delegated credential=], after the step that performs the [=token verification=] of
-[[USERINFO-VC]], insert the following step:
+In [=fetch a delegated credential=], after the step that runs <var ignore>format</var>'s
+[=format/verification=], insert the following step:
 
 1. If <var ignore>provider</var> is a [=registered provider=], and the `iss` claim of the
     Issuer-signed JWT of <var ignore>sdJwt</var> isn't the
@@ -1171,90 +1135,14 @@ from `iss`.
 
 </div>
 
-Issue: The user agent runs the [=format/authority check=] only after the user selects an account.
-What should it show the user if the check fails, for example because the account's
+Issue: The user agent runs the [=format/verification=] only after the user selects an account.
+What should it show the user if it fails, for example because the account's
 {{IdentityProviderAccount/handle}} no longer resolves to the [=/issuer=]?
 
-<!-- ============================================================ -->
-# The hvt+jwt format # {#hvt-format}
-<!-- ============================================================ -->
-
-[[DELEGATION]] defines how the user agent obtains a [=delegated credential=] from an [=IDP=]
-without revealing the [=RP=] to it, and the [=formats=] that say what kind of
-[=delegated credential=] the [=RP=] gets. The tokens themselves, and the request for them, are
-defined by companion Internet-Drafts: [[USERINFO-VC]] defines the request, and the
-[=userinfo format=], whose authority is the [=IDP=] itself.
-
-This specification extends [[DELEGATION]] with the [=hvt+jwt format=], the handle verification
-token ([=HVT=]) defined by [[HVP]] as a token type of [[USERINFO-VC]]. Its authority isn't the [=/issuer=]: it's whoever the
-[=/handle=] names. So the user agent and the [=RP=] can check, from the
-[=delegated credential=] alone, that the [=/issuer=] is allowed to vouch for the [=/handle=]. That's
-what makes it safe for an [=RP=] to accept [=delegated credentials=] from [=/issuers=] it has never
-heard of.
-
-The <dfn>hvt+jwt format</dfn> is the [=format=] whose:
-
-* [=format/type=] is "`hvt+jwt`";
-* [=format/account ID member=] is {{IdentityProviderAccount/handle}} ([[#account-handles]]);
-* claims are `handle`, the [=/handle=] in its [=HVP normalized form=], and `sub`, the
-    [=/unique user identifier=] that it resolves to (for example, the handle's DID), in the
-    clear, plus the user's profile claims, each of which is selectively disclosable, as for the
-    [=userinfo format=]; and
-* [=format/authority check=] is the one that [[HVP]] defines, which [=check the authority of a
-    handle verification token=] restates.
-
-The request to the [=VC issuance endpoint=] is the same whether the user selected an account or
-typed a [=/handle=], for example `{"format": "hvt+jwt", "account_id": "@alice.example"}`. The
-[=/issuer=] fills in `sub`, and puts the [=/handle=] in its [=HVP normalized form=] in the `handle`
-claim, as [[HVP]] defines.
-
-<div class="example" id="example-hvt">
-The payload of the Issuer-signed JWT, whose `typ` is `hvt+jwt`:
-
-```json
-{
-  "iss": "https://social.example",
-  "iat": 1760295600,
-  "exp": 1760299200,
-  "handle": "alice.example",
-  "sub": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
-  "cnf": {
-    "jwk": {"kty": "EC", "crv": "P-256", "x": "...", "y": "..."}
-  },
-  "_sd": ["6phoD5MBMETkuf5BYia7JD01dubqJSwGuz-o_9M206E", "..."],
-  "_sd_alg": "sha-256"
-}
-```
-
-</div>
-
-<div algorithm>
-To <dfn>check the authority of a handle verification token</dfn> given an Issuer-signed JWT |jwt|,
-run the following steps. This returns success or failure.
-
-1. Let |payload| be the result of decoding the payload of |jwt| as a JWT [[RFC7519]].
-1. Let |handle| be the result of [=parse a handle=] with |payload|["`handle`"]. If |handle| is
-    failure, return failure.
-1. Let |result| be the result of [=resolve a handle=] with |handle|. If |result| is failure,
-    return failure.
-
-    Note: The user agent MAY reuse the [=resolution result=] of a [=registered provider/typed
-    handle=] that [=handles match|matches=] |handle|, within the caching rules of [[HVP]].
-1. If |payload|["`sub`"] isn't |result|'s [=resolution result/unique user identifier=], return
-    failure.
-1. If |payload|["`iss`"] isn't the [=ASCII serialization of an origin|serialization=] of
-    |result|'s [=resolution result/issuer=], return failure.
-1. Return success.
-
-</div>
-
-Note: The [=token verification=] of [[USERINFO-VC]] checks the [=/issuer=]'s signature in addition to this
-[=format/authority check=], as [=HVT verification=] does. The [=RP=] runs the same
-[=format/authority check=] itself when it verifies the [=delegated credential=], as described in
-[[USERINFO-VC]], and finds the [=/issuer=]'s {{IdentityProviderWellKnown/jwks_uri}} in the
-[=/issuer metadata=] of the [=/origin=] in `iss`. The verification is the same whichever
-federation the [=RP=] asked for. The `sub` claim carries the user's
-[=resolution result/unique user identifier=], which the [=RP=] uses to identify the account.
+The [=RP=] verifies the [=delegated credential=] as defined by its [=format=]'s document, which
+[[DELEGATION]] links to, including the check that the [=/issuer=] is an authority for it, and
+finds the [=/issuer=]'s {{IdentityProviderWellKnown/jwks_uri}} in the [=/issuer metadata=] of the
+[=/origin=] in `iss`. The verification is the same whichever federation the [=RP=] asked for.
 
 <!-- ============================================================ -->
 # Requirements on other parties # {#requirements}
@@ -1266,24 +1154,28 @@ federation the [=RP=] asked for. The `sub` claim carries the user's
 <thead><tr><th>Party<th>What it does
 <tbody>
 <tr><td>[=IDP=]<td>
-    Is an [=/issuer=] [[DELEGATION]], and the [=authorized issuer=] of its users'
-    [=/handle|handles=], as defined by [[HVP]]. Serves its [=/issuer metadata=] at
+    Is an [=/issuer=] [[DELEGATION]] of the [=formats=] of the federations it belongs to, and an
+    authority for its users' identifiers, as defined by each [=format=]'s document (for example,
+    the authorized issuer of their handles [[HVP]]). Serves its [=/issuer metadata=] at
     `/.well-known/web-identity` on its [=/origin=], with its
     {{IdentityProviderWellKnown/accounts_endpoint}}, {{IdentityProviderWellKnown/login_url}},
     {{IdentityProviderWellKnown/vc_issuance_endpoint}}, {{IdentityProviderWellKnown/jwks_uri}},
-    {{IdentityProviderWellKnown/formats}} (including `hvt+jwt`), and the
+    {{IdentityProviderWellKnown/formats}} (for example, `hvt+jwt`), and the
     {{IdentityProviderWellKnown/federations}} its accounts belong to.
-    Issues [=delegated credentials=] of the [=hvt+jwt format=] at its [=VC issuance endpoint=]. Sets
-    each account's {{IdentityProviderAccount/handle}} to the user's handle in its
+    Issues [=delegated credentials=] of those [=formats=] at its [=VC issuance endpoint=]. Sets
+    each account's [=format/identifier member=] (for example, its
+    {{IdentityProviderAccount/handle}}) in its
     {{IdentityProviderAPIConfig/accounts_endpoint}} response (or when pushing accounts with
     [[ACCOUNT-REGISTRY]]). After the user signs in, sets its login status to [=logged-in=] and calls
     {{IdentityProvider/register()}} with its [=/origin=]. Calls {{IdentityProvider/unregister()}}
     when it should no longer be offered (e.g. the account is deleted), and
     `setStatus("logged-out")` when the user merely signs out. Accepts `login_hint` on its
     {{IdentityProviderAPIConfig/login_url}}.
-<tr><td>Owner of a handle<td>
-    Publishes the records that [=HVP resolution=] reads, which name the [=/issuer=] by its
-    [=/origin=]: a DID and a DID document with a `HandleVerification` service.
+<tr><td>Owner of an identifier<td>
+    Publishes the records that the [=format/issuer discovery=] and [=format/verification=] of its
+    [=format=] read, which name the [=/issuer=] by its [=/origin=]: for example, for a handle, a
+    DID and a DID document with a `HandleVerification` service [[HVP]], or, for an email address,
+    a DNS record [[EVP]].
 <tr><td>[=Federation operator=]<td>
     Serves [=operator metadata=] at `/.well-known/federation-operator` on the origin of its
     {{IdentityProviderConfig/federation}} URL, including the federation's
@@ -1291,8 +1183,8 @@ federation the [=RP=] asked for. The `sub` claim carries the user's
     {{IdentityFederationOperatorMetadata/branding}}.
 <tr><td>[=RP=]<td>
     Passes a {{IdentityProviderConfig/federation}} and a nonce, and verifies the returned
-    [=delegated credential=] as described in [[USERINFO-VC]], including the
-    [=format/authority check=] of its [=format=].
+    [=delegated credential=] as defined by its [=format=]'s document, which [[DELEGATION]] links
+    to, including the check that the [=/issuer=] is an authority for it.
 </table>
 
 <!-- ============================================================ -->
@@ -1308,21 +1200,21 @@ federation the [=RP=] asked for. The `sub` claim carries the user's
     [=/issuers=]<td>On a [=federation request=], unless cached<td>No<td>No
 <tr><td>{{IdentityProviderAPIConfig/accounts_endpoint}} of registered [=/issuers=]<td>On a
     [=federation request=], when the [=IDP=]'s login status is [=logged-in=]<td>Yes<td>No
-<tr><td>[=HVP resolution=], [=/issuer metadata=], and (when [=logged-in=])
-    {{IdentityProviderAPIConfig/accounts_endpoint}} of the resolved [=/issuer=]<td>After
-    the user submits a handle<td>Only for
+<tr><td>[=format/issuer discovery|Issuer discovery=] of the typed identifier, and the [=/issuer metadata=] and (when
+    [=logged-in=]) {{IdentityProviderAPIConfig/accounts_endpoint}} of the discovered
+    [=/issuer=]<td>After the user submits an identifier<td>Only for
     {{IdentityProviderAPIConfig/accounts_endpoint}}<td>No
 <tr><td>[=/Issuer metadata=] and (when [=logged-in=])
     {{IdentityProviderAPIConfig/accounts_endpoint}} of the caller<td>When an [=IDP=] calls
     {{IdentityProvider/register()}}<td>Only for
     {{IdentityProviderAPIConfig/accounts_endpoint}}<td>No
 <tr><td>{{IdentityProviderAPIConfig/login_url}}<td>After the user chooses to sign in to an [=IDP=]
-    they are [=logged-out=] of, or selects a [=handle chip=]<td>Yes
+    they are [=logged-out=] of, or selects an [=identifier chip=]<td>Yes
     (a top-level navigation)<td>No
 <tr><td>[=VC issuance endpoint=]<td>After the user
     selects an account<td>Yes<td>No
-<tr><td>[=HVP resolution=] of the selected account's [=/handle=] ([=format/authority check=])<td>After
-    the [=VC issuance endpoint=] responds, unless reused from a typed handle<td>No<td>No
+<tr><td>[=format/verification|Verification=] of the selected account's identifier<td>After
+    the [=VC issuance endpoint=] responds<td>No<td>No
 </table>
 
 * A registered [=IDP=] receives no credentialed request that reveals the [=RP=]. Registration is by
@@ -1341,50 +1233,52 @@ federation the [=RP=] asked for. The `sub` claim carries the user's
     [=logged-in=], the user agent fetches its {{IdentityProviderAPIConfig/accounts_endpoint}} as in
     [[FEDCM]] (unless the [=IDP=] and user agent use [[ACCOUNT-REGISTRY]], which avoids the
     credentialed fetch).
-* Typing a handle reveals it to the DNS resolver and to the servers involved in its
-    [=HVP resolution=], and signing in with a [=handle chip=] sends the handle to the [=IDP=], but
-    nothing is revealed to the [=RP=] until the user finishes signing in.
-* Because the [=IDP registry=] stores [=/origins=] rather than [=/handles=], a
-    [=federation request=] doesn't cause any [=HVP resolution=] before the user selects an account.
-    The [=/handle=] of the selected account is resolved once, during the
-    [=format/authority check=], which the DNS resolver and the servers involved can observe. The
-    requests don't carry credentials or reveal the [=RP=].
+* Typing an identifier reveals it to the parties involved in its [=format/issuer discovery=],
+    such as the DNS resolver, and signing in with an [=identifier chip=] sends the identifier to
+    the [=IDP=], but nothing is revealed to the [=RP=] until the user finishes signing in.
+* Because the [=IDP registry=] stores [=/origins=] rather than identifiers, a
+    [=federation request=] doesn't cause any [=format/issuer discovery=] or
+    [=format/verification=] before the user selects an account. The identifier of the selected
+    account is verified once, after issuance. See the
+    [privacy considerations](https://w3c-fedid.github.io/delegation/#privacy) of [[DELEGATION]].
 * The [=IDP registry=] is global. It is used only in user agent UI, and is never exposed to the
     [=RP=] until the user selects an account.
 * The [=promise rejection delay|delay before rejection=] defined in [[FEDCM]] still applies, so an
     [=RP=] can't tell whether the user has any registered [=IDPs=].
 
-See also the privacy considerations of [[DELEGATION]] and [[HVP]].
+See also the privacy considerations of [[DELEGATION]], and of the documents that define its
+[=formats=], such as [[HVP]] and [[EVP]].
 
 <!-- ============================================================ -->
 # Security considerations # {#security}
 <!-- ============================================================ -->
 
 * **Registration isn't authority, verification is.** Any [=/origin=] can register itself, and its
-    {{IdentityProviderAPIConfig/accounts_endpoint}} can return any [=/handles=]. That doesn't let
-    it vouch for [=/handles=] it isn't authorized for: the user agent runs the
-    [=format/authority check=] of the [=hvt+jwt format=] when it performs the
-    [=token verification=] of the [=delegated credential=], and the [=RP=] runs it
-    again itself.
-* **Resolution of a typed handle isn't proof either.** An attacker who manipulates the user
-    agent's resolution can make it end at an [=IDP=] of their choosing. That gets them the typed
-    handle, and possibly a registration. They don't get the user's credentials for the real
-    [=IDP=], and they can't make the [=RP=] accept a [=delegated credential=] for someone else's
-    handle, because the [=RP=] resolves the handle itself. See the security considerations of
-    [[HVP]].
-* **Handles that are mistyped or don't exist** either fail to resolve, or resolve to a provider
-    that has no matching account: [=find matching accounts=] returns nothing, and the
-    [=handle chip=] shows the handle exactly as typed.
-* **An account that doesn't match** isn't used: [=sign in with a handle=] fails if the account the
-    user signs in with doesn't match the handle, and the [=/issuer=] doesn't issue a
-    [=delegated credential=] for a handle that the signed-in user doesn't control.
+    {{IdentityProviderAPIConfig/accounts_endpoint}} can return any identifiers. That doesn't let
+    it vouch for identifiers it isn't an authority for: the user agent runs the
+    [=format/verification=] of the [=format=] on the [=delegated credential=], which checks that
+    the [=/issuer=] is an authority for it, and the [=RP=] runs the same check itself.
+* **Discovery of a typed identifier's issuer isn't proof either.** An attacker who manipulates
+    the user agent's [=format/issuer discovery=] (for example, its DNS queries) can make it end at
+    an [=IDP=] of their choosing. That gets them the typed identifier, and possibly a registration.
+    They don't get the user's credentials for the real [=IDP=], and they can't make the [=RP=]
+    accept a [=delegated credential=] for someone else's identifier, because the [=RP=] verifies
+    it itself. See the security considerations of [[DELEGATION]] and of the [=formats=]'
+    documents.
+* **Identifiers that are mistyped or don't exist** either fail [=discover the issuer=], or lead to
+    a provider that has no matching account: [=find matching accounts=] returns nothing, and the
+    [=identifier chip=] shows the identifier.
+* **An account that doesn't match** isn't used: [=sign in with an identifier=] fails if the
+    account the user signs in with doesn't match the identifier, and the [=/issuer=] doesn't issue
+    a [=delegated credential=] for an identifier that the signed-in user doesn't control.
 * **Registration prompts** can be abused for spam. User agents can rate-limit
     {{IdentityProvider/register()}}, require [=transient activation=], and remember when the user
     declines.
-* **A [=/handle=]'s [=/issuer=] can change.** The records that [=HVP resolution=] reads decide
-    which [=/issuer=] can vouch for a [=/handle=]. That is how a user moves a [=/handle=] to another
-    [=IDP=], but it also means that whoever controls the handle's domain later (for example, after
-    the domain expires) controls the handle's [=/issuer=].
+* **An identifier's [=/issuer=] can change.** The records that the [=format/issuer discovery=]
+    and [=format/verification=] of a [=format=] read, such as a handle's DID document or an email
+    domain's DNS records, decide which [=/issuer=] can vouch for an identifier. That is how a user
+    moves an identifier to another [=IDP=], but it also means that whoever controls the
+    identifier's domain later (for example, after the domain expires) controls its [=/issuer=].
 * **An [=IDP=] can only register itself.** {{IdentityProvider/register()}} requires the caller to
     be [=same origin=] with the [=/origin=] it registers, so a site can't register another [=IDP=].
     Similarly, {{IdentityProvider/unregister()}} only removes the caller's own [=/origin=].
@@ -1401,24 +1295,27 @@ See also the privacy considerations of [[DELEGATION]] and [[HVP]].
 `https://atproto.com`, whose [=operator metadata=] lists `hvt+jwt` in its
 {{IdentityFederationOperatorMetadata/formats}}.
 
-1. Alice chooses to [=type your handle=] and types `@alice.example`. [=Parse a handle=] gives the
-    domain handle `alice.example`.
-1. [=HVP resolution=] finds the DID that `alice.example` publishes, `did:plc:...`, whose DID
+1. Alice chooses to [=type an identifier=] and types `@alice.example`. [=Discover the issuer=]
+    tries the federation's only [=format=], `hvt+jwt`, whose [=format/issuer discovery=] parses it
+    as the domain handle `alice.example` [[HVP]].
+1. It finds the DID that `alice.example` publishes, `did:plc:...`, whose DID
     document claims `at://alice.example` back and names `https://pds.alice.example` in its
     `HandleVerification` service.
 1. `https://pds.alice.example/.well-known/web-identity` lists `https://atproto.com` in its
     {{IdentityProviderWellKnown/federations}} and `hvt+jwt` in its
     {{IdentityProviderWellKnown/formats}}, and names its endpoints, so the user agent offers to
     save `https://pds.alice.example`, and Alice agrees.
-1. Alice isn't signed in to `pds.alice.example` yet, so the user agent shows a [=handle chip=] for
-    `@alice.example`.
-1. When Alice selects it, the user agent opens `login_url?login_hint=alice.example`. Her server
-    signs her in, and its {{IdentityProviderAPIConfig/accounts_endpoint}} returns an account with
+1. Alice isn't signed in to `pds.alice.example` yet, so the user agent shows an
+    [=identifier chip=] for `@alice.example`.
+1. When Alice selects it, the user agent opens the `login_url` with `@alice.example` as the
+    `login_hint`. Her server signs her in, and its
+    {{IdentityProviderAPIConfig/accounts_endpoint}} returns an account with
     `{handle: "@alice.example"}`.
 1. The user agent sends `{"format": "hvt+jwt", "account_id": "@alice.example"}` to the
     [=VC issuance endpoint=], checks that the `iss` of the [=delegated credential=] is
-    `https://pds.alice.example` and that `alice.example` resolves to its `sub`, `did:plc:...`, and
-    returns it to the [=RP=], bound to the [=RP=]'s origin and nonce.
+    `https://pds.alice.example`, runs the [=format/verification=] of `hvt+jwt`, which checks that
+    `alice.example` resolves to its `sub`, `did:plc:...`, and names its `iss`, and returns it to
+    the [=RP=], bound to the [=RP=]'s origin and nonce.
 
 </div>
 

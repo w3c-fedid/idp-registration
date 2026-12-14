@@ -48,7 +48,7 @@ This proposal extends FedCM so that:
 
 # The proposal
 
-The browser keeps a list of the user's **identity providers**, registered by their origin, such as `https://bsky.social`. An RP can then request any registered IdP that belongs to a federation it accepts, without listing IdPs, and receive a verified handle, such as `@alice.example`. Handles, and how they are resolved to the IdP that is authorized to vouch for them, are defined by the [Handle Verification Protocol](https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html) (HVP).
+The browser keeps a list of the user's **identity providers**, registered by their origin, such as `https://bsky.social`. An RP can then request any registered IdP that belongs to a federation it accepts, without listing IdPs, and receive a verified identifier, such as a handle like `@alice.example` (defined by the [Handle Verification Protocol](https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html), HVP) or an email address (defined by the [Email Verification Protocol](https://github.com/dickhardt/email-verification), EVP). The examples below use the atproto federation, whose IdPs issue verified handles.
 
 **1. The IdP registers itself** after the user signs in, with the user's permission:
 
@@ -115,38 +115,29 @@ const credential = await navigator.credentials.get({
 });
 ```
 
-The browser shows the accounts of the registered IdPs that list that federation, each with its handle:
+The browser shows the accounts of the registered IdPs that list that federation, each with its identifier (here, its handle):
 
 <img width="784" height="745" alt="Account chooser" src="https://github.com/user-attachments/assets/c4b9050d-95cd-439e-a7a5-013d0621d1a1" />
 
 The federation's `formats` (see the operator file above) decide what kind of token the RP gets: here, a handle verification token. The operator picks formats that every RP in the federation can verify and that every IdP in it issues, and coordinates with them when it adds one.
 
-**3. The user can type a handle** whose IdP isn't registered yet. The browser resolves the handle (as defined by HVP) to its IdP's origin, and offers to register that IdP:
+**3. The user can type an identifier**, such as a handle, whose IdP isn't registered yet. The browser discovers the identifier's IdP, as the federation's format defines (for a handle, by resolving it as HVP defines; for an email address, by looking up its domain's DNS record as EVP defines), and offers to register that IdP:
 
 <img width="784" height="745" alt="Add another account" src="https://github.com/user-attachments/assets/99260e89-4e32-417d-96a7-45cb60b6dd8a" />
 
 <img width="784" height="745" alt="IdP-2" src="https://github.com/user-attachments/assets/6ad59a1d-5b7b-497b-bc38-3100daa515b3" />
 
-A handle's IdP is resolved through the handle's DID document, which names it with a `HandleVerification` service. The browser does not need protocol-specific logic.
+For example, a handle's IdP is resolved through the handle's DID document, which names it with a `HandleVerification` service. The browser does not need protocol-specific logic.
 
-**4. The RP receives a verified handle.** When the user selects an account, the browser asks the IdP for a handle verification token, without revealing the RP to the IdP. The browser then verifies it, which means resolving the handle and checking that the IdP is the one the handle names. It binds the token to the RP's origin and nonce, and returns it to the RP, which verifies it the same way. That's what makes it safe to accept tokens from IdPs the RP has never heard of.
+**4. The RP receives a verified identifier.** When the user selects an account, the browser asks the IdP for a token of the federation's format (here, a handle verification token), without revealing the RP to the IdP. The browser then verifies it, which, for a handle, means resolving the handle and checking that the IdP is the one the handle names. It binds the token to the RP's origin and nonce, and returns it to the RP, which verifies it the same way. That's what makes it safe to accept tokens from IdPs the RP has never heard of.
 
 **Privacy.** A registered IdP receives no credentialed request that reveals the RP. Registration is by origin, and everything the browser fetches before the user picks an account is the same whichever RP is asking. As with FedCM's accounts endpoint, a registered IdP that colludes with the RP could correlate the timing of the accounts fetch; that's an accepted trade-off. See [Privacy considerations](https://w3c-fedid.github.io/idp-registration/#privacy).
 
 # Relationship to Delegation
 
-This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and the `format` parameter that says what kind of token the RP wants. The tokens and the request for them are defined by [User Info Verifiable Credentials](https://w3c-fedid.github.io/delegation/draft-goto-userinfo-vc.html), an Internet-Draft in the Delegation repo, which defines the `userinfo+jwt` format, whose authority is the IdP itself.
+This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and which formats the browser supports (e.g. `userinfo+jwt`, `evt+jwt`, `hvt+jwt`): what each account carries, what the browser sends to the IdP, how the browser discovers the IdP of an identifier that the user types, and how it checks the IdP's authority.
 
-This proposal extends Delegation with a new format, **`hvt+jwt`**, the handle verification token that HVP defines on top of User Info Verifiable Credentials. Unlike a userinfo token, its authority isn't the IdP: it's whoever the handle names. So the browser and the RP can check, from the token alone, that the IdP is allowed to vouch for the handle. As a Delegation format, it defines:
-
-| | `hvt+jwt` |
-| :---- | :---- |
-| Accounts carry | a new `handle` member, e.g. `"handle": "@alice.example"`, which the browser shows in the account chooser |
-| `account_id` in the issuance request | the account's `handle` |
-| Token claims | `handle` and `sub` (e.g. the handle's DID) in the clear, plus selectively disclosable profile claims |
-| Authority check | resolve the handle (as defined by HVP), check that it resolves to `sub` and names the token's `iss` as its issuer, then check `iss`'s signature |
-
-The issuance request is the same whether the user picked an account or typed a handle, e.g. `{"format": "hvt+jwt", "account_id": "@alice.example"}`, and the IdP fills in `sub`.
+This proposal doesn't depend on any specific format. It adds a registry of IdPs, and lets RPs request a federation instead of a `configURL`: the federation's operator chooses the formats, and the formats tell the browser how to discover the IdP of a typed identifier.
 
 # Alternatives considered
 
