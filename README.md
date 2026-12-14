@@ -56,10 +56,10 @@ The browser keeps a list of the user's **identity providers**, registered by the
 await navigator.login.setStatus("logged-in", {
   accounts: [{ id: "1234", name: "Alice", handle: "@alice.example" }]
 });
-await IdentityProvider.register("https://bsky.social");
+await IdentityProvider.register();
 ```
 
-`register()` takes the IdP's origin, and must be called from it. The browser reads everything it needs from the origin's `/.well-known/web-identity` file. (FedCM reads that file from the site, e.g. `sgo.to`; registered and resolved IdPs read it from their origin, e.g. `https://pds.sgo.to`, which is more flexible.)
+`register()` registers the origin of the top-level page that calls it, e.g. `https://bsky.social`. The browser reads everything it needs from the origin's `/.well-known/web-identity` file. (FedCM reads that file from the site, e.g. `sgo.to`; registered and resolved IdPs read it from their origin, e.g. `https://pds.sgo.to`, which is more flexible.)
 
 ```json
 {
@@ -110,7 +110,10 @@ The browser asks the user whether to save the IdP, presenting it with its federa
 ```js
 const credential = await navigator.credentials.get({
   identity: {
-    providers: [{ federation: "https://atproto.com", nonce: "..." }]
+    providers: [{
+      federation: "https://atproto.com",
+      nonce: "..."
+    }]
   }
 });
 ```
@@ -135,9 +138,21 @@ For example, a handle's IdP is resolved through the handle's DID document, which
 
 # Relationship to Delegation
 
-This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and which formats the browser supports (e.g. `userinfo+jwt`, `evt+jwt`, `hvt+jwt`): what each account carries, what the browser sends to the IdP, how the browser discovers the IdP of an identifier that the user types, and how it checks the IdP's authority.
+This proposal and [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation) are independent of each other, and compose:
 
-This proposal doesn't depend on any specific format. It adds a registry of IdPs, and lets RPs request a federation instead of a `configURL`: the federation's operator chooses the formats, and the formats tell the browser how to discover the IdP of a typed identifier.
+* **Registration** is about *which* IdPs the browser offers: instead of naming IdPs with a `configURL` (a closed federation), the RP names a `federation`, and the browser offers the registered IdPs that belong to it (an open federation).
+* **Delegation** is about *how* the browser gets a token from the IdP. In the mediation-oriented model of FedCM (two parties: the RP and the IdP, with the browser in the middle), the IdP's `id_assertion_endpoint` issues a token for the RP, and so learns who the RP is. In the delegation-oriented model (three parties: an issuer, the browser as a holder, and the RP as a verifier), the IdP's `vc_issuance_endpoint` issues a token that the browser binds to the RP, without the IdP learning who the RP is.
+
+All of these are extensions of FedCM, and each can be used with or without the other:
+
+| | Closed federation (`configURL`) | Open federation (`federation`) |
+| :---- | :---- | :---- |
+| **Mediation** (`id_assertion_endpoint`) | The RP names its IdPs, and each issues a token for the RP. | The RP names a federation, and the registered IdPs that belong to it issue tokens for the RP. |
+| **Delegation** (`vc_issuance_endpoint`) | The RP names an issuer, which issues a token that the browser binds to the RP. | The RP names a federation, and the registered issuers that belong to it issue tokens that the browser binds to the RP. |
+
+For example, an open federation could be made of IdPs that each have an `id_assertion_endpoint` (mediation), or of IdPs that each have a `vc_issuance_endpoint` (delegation). And an RP can invoke Delegation either by naming an issuer with a `configURL`, or by naming a `federation`.
+
+When an open federation is delegated, Delegation's formats (e.g. `userinfo+jwt`, `evt+jwt`, `hvt+jwt`) define what each account carries, how the browser discovers the IdP of an identifier that the user types, and how the browser and the RP check that the IdP is an authority for the token. This proposal doesn't depend on any specific format: the federation's operator chooses them.
 
 # Alternatives considered
 
