@@ -520,9 +520,6 @@ the following steps:
     1. Let |provider| be the result of [=create a registered provider=] with |issuer|, null, and
         |globalObject|. If |provider| is failure, [=queue to reject=] |promise| with
         "{{NetworkError}}" and return.
-    1. If |provider|'s [=registered provider/issuer metadata=]'s
-        {{IdentityProviderWellKnown/federations}} doesn't [=map/exist=] or [=list/is empty=],
-        [=queue to reject=] |promise| with "{{NetworkError}}" and return.
     1. Let |accounts| be the result of [=get the registered accounts=] with |provider|'s
         [=registered provider/config=], |provider|, and |globalObject|.
     1. If |accounts| [=list/is empty=], [=queue to reject=] |promise| with "{{NotAllowedError}}"
