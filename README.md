@@ -141,12 +141,12 @@ This proposal extends Delegation with a new format, **`hvt+jwt`**, the handle ve
 
 | | `hvt+jwt` |
 | :---- | :---- |
-| Accounts carry | a new `handle` member, e.g. `"handle": "alice.example"`, which the browser shows in the account chooser |
+| Accounts carry | a new `handle` member, e.g. `"handle": "@alice.example"`, which the browser shows in the account chooser |
 | `account_id` in the issuance request | the account's `handle` |
 | Token claims | `handle` and `sub` (e.g. the handle's DID) in the clear, plus selectively disclosable profile claims |
 | Authority check | resolve the handle (as defined by HVP), check that it resolves to `sub` and names the token's `iss` as its issuer, then check `iss`'s signature |
 
-The issuance request is the same whether the user picked an account or typed a handle, e.g. `{"format": "hvt+jwt", "account_id": "alice.example"}`, and the IdP fills in `sub`.
+The issuance request is the same whether the user picked an account or typed a handle, e.g. `{"format": "hvt+jwt", "account_id": "@alice.example"}`, and the IdP fills in `sub`.
 
 # Alternatives considered
 
