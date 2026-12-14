@@ -67,7 +67,7 @@ await IdentityProvider.register("https://bsky.social");
   "login_url": "/login",
   "vc_issuance_endpoint": "/issue",
   "jwks_uri": "/jwks.json",
-  "formats": ["handle-verification-token"],
+  "formats": ["hvt+jwt"],
   "federations": ["https://atproto.com"],
   "branding": { "name": "Bluesky", "icons": [{ "url": "/icon.png" }] }
 }
@@ -79,7 +79,7 @@ The IdP lists the federations it belongs to, and each federation's operator deci
 {
   // The kind of token that RPs in this federation get, in order of
   // preference. The browser picks the first one that the user's IdP issues.
-  "formats": ["handle-verification-token"],
+  "formats": ["hvt+jwt"],
 
   // How the browser presents the federation, in the same format as an
   // IdP's branding in FedCM.
@@ -135,19 +135,18 @@ A handle's IdP is resolved through the handle's DID document, which names it wit
 
 # Relationship to Delegation
 
-This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and the `format` parameter that says what kind of token the RP wants. Delegation defines one format, the `userinfo-verification-token`, whose authority is the IdP itself, so the RP has to trust the IdP by naming it with a `configURL`.
+This proposal builds on [Delegation-oriented FedCM](https://github.com/w3c-fedid/delegation), which defines how the browser gets a token from an IdP without telling it who the RP is, and the `format` parameter that says what kind of token the RP wants. Delegation defines one format, `userinfo+jwt`, whose authority is the IdP itself, so the RP has to trust the IdP by naming it with a `configURL`.
 
-This proposal extends Delegation with a new format, the **`handle-verification-token`** (defined by HVP). Unlike a userinfo token, its authority isn't the IdP: it's whoever the handle names. So the browser and the RP can check, from the token alone, that the IdP is allowed to vouch for the handle. As a Delegation format, it defines:
+This proposal extends Delegation with a new format, **`hvt+jwt`**, the handle verification token defined by HVP. Unlike a userinfo token, its authority isn't the IdP: it's whoever the handle names. So the browser and the RP can check, from the token alone, that the IdP is allowed to vouch for the handle. As a Delegation format, it defines:
 
-| | `handle-verification-token` |
+| | `hvt+jwt` |
 | :---- | :---- |
-| `typ` | `hvt+jwt` |
 | Accounts carry | a new `handle` member, e.g. `"handle": "alice.example"`, which the browser shows in the account chooser |
 | `account_id` in the issuance request | the account's `handle` |
 | Token claims | `handle` and `sub` (e.g. the handle's DID) in the clear, plus selectively disclosable profile claims |
 | Authority check | resolve the handle (as defined by HVP), check that it resolves to `sub` and names the token's `iss` as its issuer, then check `iss`'s signature |
 
-The issuance request is the same whether the user picked an account or typed a handle, e.g. `{"format": "handle-verification-token", "account_id": "alice.example"}`, and the IdP fills in `sub`.
+The issuance request is the same whether the user picked an account or typed a handle, e.g. `{"format": "hvt+jwt", "account_id": "alice.example"}`, and the IdP fills in `sub`.
 
 # Alternatives considered
 
