@@ -119,7 +119,7 @@ The browser shows the accounts of the registered IdPs that list that federation,
 
 <img width="784" height="745" alt="Account chooser" src="https://github.com/user-attachments/assets/c4b9050d-95cd-439e-a7a5-013d0621d1a1" />
 
-The federation's `formats` (see the operator file above) decide what kind of token the RP gets: here, a handle verification token. The operator picks formats that every RP in the federation can verify and that every IdP in it issues, and coordinates with them when it adds one. In the exceptional case that an RP wants something other than the federation's default, it can pass a `format` too, and the browser only shows the IdPs that issue it.
+The federation's `formats` (see the operator file above) decide what kind of token the RP gets: here, a handle verification token. The operator picks formats that every RP in the federation can verify and that every IdP in it issues, and coordinates with them when it adds one.
 
 **3. The user can type a handle** whose IdP isn't registered yet. The browser resolves the handle (as defined by HVP) to its IdP's origin, and offers to register that IdP:
 

@@ -95,8 +95,6 @@ spec: delegation; urlPrefix: https://w3c-fedid.github.io/delegation/
             text: vc_issuance_endpoint; url: dom-identityproviderapiconfig-vc_issuance_endpoint
             text: formats; url: dom-identityproviderapiconfig-formats
             text: jwks_uri; url: dom-identityproviderapiconfig-jwks_uri
-        for: IdentityProviderRequestOptions
-            text: format; url: dom-identityproviderrequestoptions-format
 spec: userinfo-vc; urlPrefix: https://w3c-fedid.github.io/delegation/draft-goto-userinfo-vc.html
     type: dfn
         text: type; for: format; url: token-types
@@ -767,28 +765,25 @@ partial dictionary IdentityProviderConfig {
 An {{IdentityProviderRequestOptions}} whose {{IdentityProviderConfig/federation}} [=map/exists=],
 or whose {{IdentityProviderConfig/configURL}} doesn't, is a <dfn>federation request</dfn>. It
 stands for registered [=/issuers=], rather than for one [=IDP=]. It has to have a
-{{IdentityProviderConfig/federation}}, a {{IdentityProviderRequestOptions/format}}
-[[DELEGATION]], or both. Otherwise, the request fails.
+{{IdentityProviderConfig/federation}}. Otherwise, the request fails.
 
 The [=RP=] passes the nonce that the [=delegated credential=] is bound to as its
 {{IdentityProviderRequestOptions/nonce}} [[DELEGATION]].
 
-The [=RP=] doesn't usually pass a {{IdentityProviderRequestOptions/format}}: the federation's
-{{IdentityFederationOperatorMetadata/formats}} decide which [=format=] it gets. In the
-exceptional case that it wants something other than the federation's default, it passes a
-{{IdentityProviderRequestOptions/format}} too, which pins the [=format=]: the user agent then only
-shows the [=/issuers=] that issue it.
+The federation's {{IdentityFederationOperatorMetadata/formats}} decide which [=format=] the [=RP=]
+gets.
+
+Issue: Should an [=RP=] be able to ask for a [=format=] other than the federation's default, or to
+ask for a [=format=] without a federation? [[DELEGATION]] has the same open issue for
+[=formats=] that a [=config file=] lists.
 
 <div algorithm>
-To <dfn>choose a format</dfn> given a [=federation request=] |federationRequest|, an
-{{IdentityProviderWellKnown}} |metadata|, and an {{IdentityFederationOperatorMetadata}} or null
-|operatorMetadata|, run the following steps. This returns a [=string=] or failure.
+To <dfn>choose a format</dfn> given an {{IdentityProviderWellKnown}} |metadata| and an
+{{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, run the following steps. This
+returns a [=string=] or failure.
 
 1. Let |formats| be |metadata|["{{IdentityProviderWellKnown/formats}}"] if it [=map/exists=], and
     an empty [=list=] otherwise.
-1. If |federationRequest|["{{IdentityProviderRequestOptions/format}}"] [=map/exists=]:
-    1. If |formats| [=list/contains=] it, return it.
-    1. Return failure.
 1. If |operatorMetadata| is null, or
     |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
     return failure.
@@ -823,12 +818,11 @@ In [=create an IdentityCredential=], insert the following steps immediately afte
 1. Let |operatorMetadata| be null.
 1. Let |federationBranding| be null.
 1. If |federationRequest| is not null:
-    1. If neither |federationRequest|["{{IdentityProviderConfig/federation}}"] nor
-        |federationRequest|["{{IdentityProviderRequestOptions/format}}"] [=map/exists=], return
-        (failure, true).
-    1. If |federationRequest|["{{IdentityProviderConfig/federation}}"] [=map/exists=], set
-        |operatorMetadata| to the result of [=fetch the operator metadata=] with it and
-        |globalObject|, or to null if that is failure.
+    1. If |federationRequest|["{{IdentityProviderConfig/federation}}"] doesn't [=map/exist=],
+        return (failure, true).
+    1. Set |operatorMetadata| to the result of [=fetch the operator metadata=] with
+        |federationRequest|["{{IdentityProviderConfig/federation}}"] and |globalObject|, or to null
+        if that is failure.
     1. If |operatorMetadata| is not null, set |federationBranding| to
         |operatorMetadata|["{{IdentityFederationOperatorMetadata/branding}}"] if it
         [=map/exists=].
@@ -966,12 +960,12 @@ To <dfn>match a federation request</dfn> given a [=registered provider=] |provid
 |operatorMetadata|, run the following steps. This returns success or failure.
 
 1. Let |metadata| be |provider|'s [=registered provider/issuer metadata=].
-1. If |federationRequest|["{{IdentityProviderConfig/federation}}"] [=map/exists=], and
-    |metadata|["{{IdentityProviderWellKnown/federations}}"] doesn't [=map/exist=] or doesn't
-    [=list/contain=] it, return failure.
-1. Let |format| be the result of [=choose a format=] with |federationRequest|, |metadata|, and
-    |operatorMetadata|. If |format| is failure, return failure.
-1. Set |provider|["{{IdentityProviderRequestOptions/format}}"] to |format|.
+1. If |metadata|["{{IdentityProviderWellKnown/federations}}"] doesn't [=map/exist=] or doesn't
+    [=list/contain=] |federationRequest|["{{IdentityProviderConfig/federation}}"], return failure.
+1. Let |format| be the result of [=choose a format=] with |metadata| and |operatorMetadata|. If
+    |format| is failure, return failure.
+1. Set |provider|'s [=registered provider/config=]["{{IdentityProviderAPIConfig/formats}}"] to
+    « |format| ».
 
     Note: This way, [=select a format=] [[DELEGATION]] returns the [=format=] whose
     [=format/type=] is |format| for |provider|.
@@ -995,12 +989,11 @@ To <dfn>get the registered accounts</dfn> given an {{IdentityProviderAPIConfig}}
 In [=filter accounts=], insert the following step before the step that returns
 <var ignore>accountList</var>:
 
-1. If |provider| is a [=registered provider=] and
-    |provider|["{{IdentityProviderRequestOptions/format}}"] [=map/exists=], remove from
-    <var ignore>accountList</var> every account that doesn't have the
-    [=format/account ID member=] of the [=format=] whose [=format/type=] is
-    |provider|["{{IdentityProviderRequestOptions/format}}"]: for the [=hvt+jwt format=], every
-    account whose {{IdentityProviderAccount/handle}} doesn't [=map/exist=].
+1. If |provider| is a [=registered provider=], remove from <var ignore>accountList</var> every
+    account that doesn't have the [=format/account ID member=] of the [=format=] whose
+    [=format/type=] is the only [=list/item=] of |provider|'s [=registered provider/config=]["{{IdentityProviderAPIConfig/formats}}"]:
+    for the [=hvt+jwt format=], every account whose {{IdentityProviderAccount/handle}} doesn't
+    [=map/exist=].
 
 Note: This way, every account in the account chooser has the identifier that the [=RP=] will
 learn, such as a [=/handle=]. Like the other filters, it runs after the account pictures are
