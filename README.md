@@ -1,6 +1,6 @@
 # IdP Registration API
 
-A proposal to extend [FedCM](https://w3c-fedid.github.io/FedCM/) to support open federations, in which a relying party accepts any identity provider that implements a given protocol.
+A proposal to extend [FedCM](https://w3c-fedid.github.io/FedCM/) to allow relying parties to accept any identity provider from an open federation, rather than from a closed set of identity providers.
 
 **Spec:** https://w3c-fedid.github.io/idp-registration/
 
