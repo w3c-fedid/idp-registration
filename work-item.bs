@@ -91,7 +91,6 @@ spec: fedcm; urlPrefix: https://w3c-fedid.github.io/FedCM/
         text: well-known file; url: well-known-file
         text: config file; url: config-file
         text: fetch the well-known file; url: fetch-the-well-known-file
-        text: handle a logged-out IDP; url: handle-a-logged-out-idp
         text: filter accounts; url: filter-accounts
 spec: hvp; urlPrefix: https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html
     type: dfn
@@ -345,8 +344,6 @@ In [=create an IdentityCredential=], insert the following steps immediately afte
     1. Let |registered| be the result of [=gather registered providers=] with |federationRequest|,
         |operatorMetadata|, |providerList|, and |globalObject|.
     1. [=list/Extend=] |providerList| with |registered|.
-    1. If |providerList|'s [=list/size=] is greater than 1, set the
-        [=registered provider/offered as a choice=] flag of each [=list/item=] of |registered|.
 
     Note: The user agent can fetch the [=operator metadata=] in parallel with the
     [=IdP metadata=] of the registered [=IDPs=]. The user agent MAY use |federationBranding| in
@@ -382,26 +379,12 @@ A [=registered provider=] has no {{IdentityProviderConfig/configURL}}. In [[FEDC
 
 </div>
 
-When a request has more than one [=IDP=], a registered [=IDP=] that the user is
-[=logged-out=] of is offered as a choice:
+Note: A [=federation request=] can expand into several [=IDPs=]. [[FEDCM]] presents several
+[=IDPs=] together, in both modes, including the ones that the user is [=logged-out=] of, which the
+user can choose to sign in to. This specification relies on that, rather than changing how
+[[FEDCM]] handles them.
 
-<div class="monkeypatch">
-In [=handle a logged-out IDP=], insert the following step at the beginning:
-
-1. If |provider| is a [=registered provider=] whose [=registered provider/offered as a choice=]
-    flag is set, return "logged-out".
-
-In [=create an IdentityCredential=], in the "Build UI" step, when the value for a
-[=registered provider=] is "logged-out" and <var ignore>mode</var> is
-{{IdentityCredentialRequestOptionsMode/active}}, the user agent MUST prompt the user whether to
-continue with this [=IDP=], rather than adding nothing or returning (failure, false).
-
-Note: When a request has more than one [=IDP=], each [=IDP=] that the user is [=logged-out=] of is
-then offered as a choice next to the accounts of the [=IDPs=] the user is signed in to, and only
-the one the user chooses opens its login dialog. With a single [=IDP=], [[FEDCM]]'s behavior is
-unchanged.
-
-</div>
+<span id="registered-provider-offered-as-a-choice"></span>
 
 Finally, the account chooser lets the user [=type an identifier=]
 ([[#typing-an-identifier]]), whose [=IDP=] is added to the providers like the others:
@@ -457,14 +440,7 @@ it:
     ::  <span id="registered-provider-issuer"></span>The [=/origin=] of its [=IDP=].
     :   <dfn>config</dfn>
     ::  Its [=IDP=]'s [=IdP metadata=], read as an {{IdentityProviderAPIConfig}} by
-        [=fetch the registered config=].
-    :   <dfn>typed identifier</dfn>
-    ::  <span id="registered-provider-typed-handle"></span>The identifier that the user typed to find this [=IDP=], as
-        [=discover an identifier's IdP=] returned it, or null. Initially null.
-    :   <dfn>offered as a choice</dfn>
-    ::  A flag, initially unset. It is set when the request has more than one [=IDP=], so that the
-        user chooses which [=IDP=] to sign in to, rather than the user agent opening the login
-        dialog of each [=IDP=] the user is [=logged-out=] of.
+        [=fetch the registered config=]. <span id="registered-provider-typed-handle"></span><span id="registered-provider-typed-identifier"></span>
 </dl>
 
 <div algorithm>
@@ -1032,7 +1008,6 @@ following steps. This returns a [=registered provider=] or null.
     Note: This way, [[FEDCM]]'s [=filter accounts=] only shows the [=IDP=]'s accounts whose
     {{IdentityProviderAccount/login_hints}} contain |identifier|, and [=show an IDP login dialog=]
     sends |identifier| to the [=IDP=] as `login_hint`.
-1. Set |provider|'s [=registered provider/typed identifier=] to |identifier|.
 1. Return |provider|.
 
 </div>
