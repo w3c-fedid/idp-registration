@@ -7,14 +7,14 @@ Group: fedidcg
 Repository: w3c-fedid/idp-registration
 URL: https://w3c-fedid.github.io/idp-registration/
 Editor: Sam Goto, w3cid 50308, Google Inc. https://google.com, goto@google.com
-Abstract: This specification extends the Federated Credential Management API [[FEDCM]] so that
-    the user agent can remember the user's identity providers (e.g. <code>https://bsky.social</code>), and so that relying parties can request <em>any</em>
-    registered identity provider that belongs to a federation they accept, instead of
-    enumerating identity providers. An identity provider is registered either by itself, with
-    the user's permission, or by the user typing an identifier, such as a handle (e.g.
-    <code>@alice.example</code>), whose identity provider the user agent discovers. The user agent
-    then adds the registered identity providers to the ones that FedCM offers, and FedCM signs
-    the user in with the one they select as it does with any other.
+Abstract: This specification extends the Federated Credential Management API [[FEDCM]] so that relying
+    parties can accept any identity provider from an open federation, rather than only
+    a closed set of identity providers that they name in advance. Users register the identity
+    providers they use with their browser, when they sign in to them or by typing an identifier
+    such as a handle, and a relying party asks for a federation, such as the AT Protocol's,
+    instead of naming identity providers. The browser then offers the user's accounts at the
+    registered identity providers that belong to that federation, and the rest of the sign-in is
+    FedCM's.
 Markup Shorthands: markdown yes, css no
 Default Biblio Display: inline
 Text Macro: RP Relying Party
@@ -195,6 +195,16 @@ examples in this specification use the atproto federation, whose users are ident
 handle, and whose [=IDPs=] use [[DELEGATION]] to issue handle verification tokens
 (`hvt+jwt`) [[HVP]].
 
+Registration changes [[FEDCM]] early in its flow ([[#fedcm-changes]]). In
+[=create an IdentityCredential=], a [=federation request=] is expanded into the registered [=IDPs=]
+that match its requirements (the federation, and its formats if any), which are added to the list
+of providers ([[#registered-providers]]). From that point forward, the rest of [[FEDCM]] runs
+unchanged for them: it fetches their config and their accounts, shows them in the account chooser,
+lets the user sign in, and fetches the token. Registration also lets the user type an identifier in
+the account chooser, whose [=IDP=] is discovered, offered to be registered, and added to the
+providers the same way ([[#user-registration]]). How [=IDPs=] get registered in the first place is
+defined in [[#registry]] and [[#registration]].
+
 <div class="example" id="example-idp-register">
 After Alice signs in on `https://social.example`, the [=IDP=] sets its login status and registers
 itself:
@@ -251,6 +261,364 @@ A change to an algorithm or definition in another specification.
 </div>
 
 <!-- ============================================================ -->
+# Changes to FedCM # {#fedcm-changes}
+<!-- ============================================================ -->
+
+<span id="presentation"></span><span id="request-by-federation"></span>
+
+This specification changes [[FEDCM]] at the start of [=create an IdentityCredential=], before
+it fetches any config file. An [=RP=] calls `navigator.credentials.get()` with a
+{{IdentityProviderConfig/federation}} rather than a {{IdentityProviderConfig/configURL}}, and the
+user agent replaces that entry with the registered [=IDPs=] that match it. The rest of [[FEDCM]]
+then presents them to the user, and the [=RP=] receives a token from the one the user selects, as
+for any other provider. The monkey patches below are in the order in which they apply in that
+flow, and call the algorithms of [[#registered-providers]] and [[#typing-an-identifier]].
+
+<xmp class="idl">
+partial dictionary IdentityProviderConfig {
+  USVString federation;
+};
+</xmp>
+
+<dl dfn-type="dict-member" dfn-for="IdentityProviderConfig">
+    :   <dfn>federation</dfn>
+    ::  A URL that identifies a federation the [=RP=] accepts, for example
+        `"https://atproto.com"`. When present, {{IdentityProviderConfig/configURL}} is ignored,
+        and the entry stands for every registered [=IDP=] whose [=IdP metadata=] lists this
+        federation in its {{IdentityProviderAPIConfig/federations}}.
+</dl>
+
+An {{IdentityProviderRequestOptions}} whose {{IdentityProviderConfig/federation}} [=map/exists=],
+or whose {{IdentityProviderConfig/configURL}} doesn't, is a <dfn>federation request</dfn>. It
+stands for registered [=IDPs=], rather than for one [=IDP=]. It has to have a
+{{IdentityProviderConfig/federation}}. Otherwise, the request fails.
+
+The other members of a [=federation request=], such as its {{IdentityProviderConfig/clientId}},
+{{IdentityProviderRequestOptions/loginHint}}, {{IdentityProviderRequestOptions/domainHint}},
+{{IdentityProviderRequestOptions/fields}}, and {{IdentityProviderRequestOptions/params}}, apply
+to every registered [=IDP=] it stands for ([=create a registered provider=]). For example, the
+[=IDP=] whose account the user selects receives the {{IdentityProviderConfig/clientId}} as
+`client_id` at its {{IdentityProviderAPIConfig/id_assertion_endpoint}}, as in [[FEDCM]].
+
+Issue: In an open federation, the [=RP=] has no prior relationship with the registered
+[=IDPs=], so it has no client ID that they know. What should `client_id` be, for example the
+[=RP=]'s [=/origin=]? And should the user agent fetch the client metadata endpoint of a
+registered [=IDP=], as [[FEDCM]] does?
+
+First, an [=RP=] can pass a {{IdentityProviderConfig/federation}} instead of a
+{{IdentityProviderConfig/configURL}}:
+
+<div class="monkeypatch">
+In [[FEDCM]], remove the `required` keyword from the {{IdentityProviderConfig/configURL}} member of
+{{IdentityProviderConfig}}.
+
+Every algorithm in [[FEDCM]] that reads {{IdentityProviderConfig/configURL}} from an
+{{IdentityProviderConfig}} passed by the [=RP=] MUST first check that the member [=map/exists=],
+and treat its absence as failure. The one exception is [=create an IdentityCredential=], as
+modified below.
+
+</div>
+
+Then, [=create an IdentityCredential=] expands the [=federation request=] into
+[=registered providers=], with [=fetch the operator metadata=] and
+[=gather registered providers=]:
+
+<div class="monkeypatch">
+In [=create an IdentityCredential=], insert the following steps immediately after the step
+"Let <var ignore>mediation</var> be <var ignore>options</var>'s {{CredentialRequestOptions/mediation}}":
+
+1. Let |federationRequests| be the [=list/items=] of |providerList| that are [=federation requests=].
+1. If |federationRequests|'s [=list/size=] is greater than 1, return (failure, true).
+1. [=list/Remove=] the [=list/items=] of |federationRequests| from |providerList|.
+1. Let |federationRequest| be |federationRequests|[0] if it exists, and null otherwise.
+1. Let |operatorMetadata| be null.
+1. Let |federationBranding| be null.
+1. If |federationRequest| is not null:
+    1. If |federationRequest|["{{IdentityProviderConfig/federation}}"] doesn't [=map/exist=],
+        return (failure, true).
+    1. Set |operatorMetadata| to the result of [=fetch the operator metadata=] with
+        |federationRequest|["{{IdentityProviderConfig/federation}}"] and |globalObject|, or to null
+        if that is failure.
+    1. If |operatorMetadata| is not null, set |federationBranding| to
+        |operatorMetadata|["{{IdentityFederationOperatorMetadata/branding}}"] if it
+        [=map/exists=].
+    1. Let |registered| be the result of [=gather registered providers=] with |federationRequest|,
+        |operatorMetadata|, |providerList|, and |globalObject|.
+    1. [=list/Extend=] |providerList| with |registered|.
+    1. If |providerList|'s [=list/size=] is greater than 1, set the
+        [=registered provider/offered as a choice=] flag of each [=list/item=] of |registered|.
+
+    Note: The user agent can fetch the [=operator metadata=] in parallel with the
+    [=IdP metadata=] of the registered [=IDPs=]. The user agent MAY use |federationBranding| in
+    its account chooser ([[#operator]]).
+
+Note: After these steps, the rest of [=create an IdentityCredential=] processes each
+[=registered provider=] in |providerList| as it does any other provider: it gets its login
+status, [=fetch the config file|fetches its config=], [=create identity credential/fetch
+accounts|fetches its accounts=], shows them in the account chooser (or lets the user sign in to
+it), and [=fetch an identity assertion|fetches a token=] from it when the user selects one of
+its accounts.
+
+</div>
+
+[[FEDCM]] then processes the [=registered providers=] like the other providers, using the
+[=registered provider/config=] that [=fetch the registered config=] read:
+
+<div class="monkeypatch">
+A [=registered provider=] has no {{IdentityProviderConfig/configURL}}. In [[FEDCM]]:
+
+* In [=fetch the config file=], if |provider| is a [=registered provider=], return its
+    [=registered provider/config=], without fetching anything.
+* In [=computing the manifest URL=], if the provider is a [=registered provider=], use the
+    [=well-known URL=] of its [=registered provider/origin=] as the base URL, and, instead of
+    checking that the result is [=same origin=] with the config URL, return failure if it isn't
+    [=same site=] with its [=registered provider/origin=].
+* Wherever an algorithm uses the [=url/origin=] of a provider's
+    {{IdentityProviderConfig/configURL}}, for example to get its login status, it uses the
+    [=registered provider/origin=] of a [=registered provider=] instead.
+* The {{IdentityCredential/configURL}} of an {{IdentityCredential}} created for a
+    [=registered provider=] is the empty string. The [=RP=] identifies the [=IDP=] from the
+    token.
+
+</div>
+
+When a request has more than one [=IDP=], a registered [=IDP=] that the user is
+[=logged-out=] of is offered as a choice:
+
+<div class="monkeypatch">
+In [=handle a logged-out IDP=], insert the following step at the beginning:
+
+1. If |provider| is a [=registered provider=] whose [=registered provider/offered as a choice=]
+    flag is set, return "logged-out".
+
+In [=create an IdentityCredential=], in the "Build UI" step, when the value for a
+[=registered provider=] is "logged-out" and <var ignore>mode</var> is
+{{IdentityCredentialRequestOptionsMode/active}}, the user agent MUST prompt the user whether to
+continue with this [=IDP=], rather than adding nothing or returning (failure, false).
+
+Note: When a request has more than one [=IDP=], each [=IDP=] that the user is [=logged-out=] of is
+then offered as a choice next to the accounts of the [=IDPs=] the user is signed in to, and only
+the one the user chooses opens its login dialog. With a single [=IDP=], [[FEDCM]]'s behavior is
+unchanged.
+
+</div>
+
+Finally, the account chooser lets the user [=type an identifier=]
+([[#typing-an-identifier]]), whose [=IDP=] is added to the providers like the others:
+
+<span id="account-selection"></span><span id="identifier-chip"></span><span id="handle-chip"></span><span id="sign-in-with-a-handle"></span><span id="sign-in-with-an-identifier"></span><span id="registered-provider-accounts"></span>
+
+<div class="monkeypatch">
+In [=create an IdentityCredential=]:
+
+Change the step "If |providerMap| [=map/is empty=], return (failure, false)" to:
+
+1. If |providerMap| [=map/is empty=]:
+    1. If |federationRequest| is null, or <var ignore>mode</var> is not
+        {{IdentityCredentialRequestOptionsMode/active}}, return (failure, false).
+    1. Otherwise, the user agent MAY continue, only allowing users to [=type an identifier=].
+
+In the "Build UI" step, add the following, once for the whole dialog:
+
+1. If |federationRequest| is not null, the user agent SHOULD add an affordance to
+    [=type an identifier=]. If the user triggers it:
+    1. Let |provider| be the result of [=type an identifier=] with |federationRequest|,
+        |operatorMetadata|, and |globalObject|. If |provider| is null, go to the show accounts
+        step.
+    1. Add |provider| to |providerList|, in place of any provider for the same [=/origin=].
+    1. Run the steps that populate |providerMap| for |provider|, as for each provider in
+        |providerList|, setting |providerMap|[|provider|'s [=registered provider/origin=]] and
+        replacing any value it had, rather than returning (failure, true).
+    1. Add the UI for |providerMap|[|provider|'s [=registered provider/origin=]] as the
+        "Build UI" step does, in place of any UI for that [=/origin=], and go to the show
+        accounts step.
+
+    Note: The user agent can reuse the results of [=create a registered provider=] from
+    [=type an identifier=], rather than repeating them.
+
+</div>
+
+<!-- ============================================================ -->
+# Registered providers # {#registered-providers}
+<!-- ============================================================ -->
+
+<span id="issuance"></span><span id="hvt-issuance"></span><span id="hvt-format"></span><span id="hvtjwt-format"></span><span id="check-the-authority-of-a-handle-verification-token"></span><span id="resolve-a-handle"></span><span id="resolution-result"></span><span id="resolution-result-issuer"></span><span id="resolution-result-unique-user-identifier"></span><span id="issuer-metadata-members"></span><span id="fetch-the-issuer-metadata"></span><span id="registered-provider-issuer-metadata"></span><span id="dom-identityproviderwellknown-vc_issuance_endpoint"></span><span id="dom-identityproviderwellknown-jwks_uri"></span><span id="dom-identityproviderwellknown-formats"></span><span id="dom-identityproviderwellknown-branding"></span>
+
+This section defines the algorithms that the monkey patches in [[#fedcm-changes]] call.
+
+A <dfn>registered provider</dfn> is an {{IdentityProviderRequestOptions}} that the user agent
+creates for a registered [=IDP=], or for the [=IDP=] of a typed identifier, rather than
+one the [=RP=] passed.
+It has no {{IdentityProviderConfig/configURL}}. The user agent keeps the following associated with
+it:
+
+<dl dfn-for="registered provider">
+    :   <dfn>origin</dfn>
+    ::  <span id="registered-provider-issuer"></span>The [=/origin=] of its [=IDP=].
+    :   <dfn>config</dfn>
+    ::  Its [=IDP=]'s [=IdP metadata=], read as an {{IdentityProviderAPIConfig}} by
+        [=fetch the registered config=].
+    :   <dfn>typed identifier</dfn>
+    ::  <span id="registered-provider-typed-handle"></span>The identifier that the user typed to find this [=IDP=], as
+        [=discover an identifier's IdP=] returned it, or null. Initially null.
+    :   <dfn>offered as a choice</dfn>
+    ::  A flag, initially unset. It is set when the request has more than one [=IDP=], so that the
+        user chooses which [=IDP=] to sign in to, rather than the user agent opening the login
+        dialog of each [=IDP=] the user is [=logged-out=] of.
+</dl>
+
+<div algorithm>
+To <dfn>gather registered providers</dfn> given a [=federation request=] |federationRequest|, an
+{{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, a [=list=] of
+{{IdentityProviderRequestOptions}} |explicitProviders|, and a |globalObject|, run the following
+steps. This returns a [=list=] of [=registered providers=].
+
+1. Let |seenOrigins| be the [=ordered set=] of the [=url/origins=] of the
+    {{IdentityProviderConfig/configURL}}s of |explicitProviders|.
+1. Let |result| be an empty [=list=].
+1. For each |idp| of the [=IDP registry=]:
+    1. If |seenOrigins| [=list/contains=] |idp|, [=iteration/continue=].
+
+        Note: If the [=RP=] also lists this [=IDP=] explicitly, the explicit entry is used and
+        the registration is ignored, so that the same [=IDP=] doesn't appear twice.
+    1. Let |provider| be the result of [=create a registered provider=] with |idp|,
+        |federationRequest|, and |globalObject|. If |provider| is failure, [=iteration/continue=].
+    1. If [=match a federation request=] with |provider|, |federationRequest|, and
+        |operatorMetadata| returns failure, [=iteration/continue=].
+    1. [=list/Append=] |provider| to |result|.
+1. Return |result|.
+
+</div>
+
+Note: [=Gather registered providers=] fetches each registered [=IDP=]'s [=IdP metadata=],
+without credentials, but not its accounts. It doesn't run any [=IdP discovery=].
+[=Create an IdentityCredential=]
+then fetches each [=registered provider=]'s accounts like any other [=IDP=]'s: the user agent
+checks its login status, fetches its accounts, and shows the same UI
+as [[FEDCM]] does when the user is [=logged-out=] or when no account matches.
+
+<div algorithm>
+To <dfn>create a registered provider</dfn> given an [=/origin=] |idp|, a
+[=federation request=] or null |federationRequest|, and a |globalObject|, run the following steps.
+This returns a [=registered provider=] or failure.
+
+1. Let |config| be the result of [=fetch the registered config=] with |idp| and |globalObject|.
+    If |config| is failure, return failure.
+1. Let |provider| be a new {{IdentityProviderRequestOptions}}.
+1. If |federationRequest| is not null, then for each member |m| of |federationRequest| other than
+    {{IdentityProviderConfig/federation}} and {{IdentityProviderConfig/configURL}}, set
+    |provider|[|m|] to |federationRequest|[|m|].
+1. Mark |provider| as a [=registered provider=], and set its [=registered provider/origin=] to
+    |idp| and its [=registered provider/config=] to |config|.
+1. Return |provider|.
+
+</div>
+
+A [=registered provider=] has no config URL. Instead, the user agent uses its [=IDP=]'s
+[=IdP metadata=], the [=well-known file=] of [[FEDCM]] on the [=IDP=]'s [=/origin=], as
+its [=config file=]. Whatever members it has, such as
+{{IdentityProviderAPIConfig/accounts_endpoint}}, {{IdentityProviderAPIConfig/login_url}},
+{{IdentityProviderAPIConfig/id_assertion_endpoint}}, {{IdentityProviderAPIConfig/branding}}, and
+members that other specifications define, are used as [[FEDCM]] uses the members of a
+[=config file=]. [[FEDCM]] (and the specifications that extend it) decide which ones it needs.
+
+<div class="example" id="example-well-known">
+The [=well-known file=] at `https://social.example/.well-known/web-identity`, of an [=IDP=]
+that issues handle verification tokens [[HVP]] with [[DELEGATION]]:
+
+```json
+{
+  "accounts_endpoint": "/accounts",
+  "login_url": "/login",
+  "vc_issuance_endpoint": "/issue",
+  "jwks_uri": "/jwks.json",
+  "formats": ["hvt+jwt"],
+  "federations": ["https://atproto.com"],
+  "branding": {"name": "Social Example"}
+}
+```
+
+</div>
+
+<div algorithm="fetch the registered config">
+To <dfn>fetch the registered config</dfn> given an [=/origin=] |idp| and a |globalObject|, run
+the following steps. This returns an {{IdentityProviderAPIConfig}} or failure.
+
+1. Let |wellKnownUrl| be the <dfn>well-known URL</dfn> of |idp|: a new [=/URL=] whose
+    [=url/scheme=] is "`https`", [=url/host=] is |idp|'s [=origin/host=], [=url/port=] is
+    |idp|'s [=origin/port=], and [=url/path=] is « "`.well-known`", "`web-identity`" ».
+1. Run the steps of [=fetch the config file=] that fetch the [=config file=] and convert it to an
+    {{IdentityProviderAPIConfig}}, with |wellKnownUrl| in place of the config URL, and
+    |globalObject|. Return the result.
+
+    Note: As in [[FEDCM]], the file is fetched without credentials, without a referrer, and from
+    an opaque origin.
+
+</div>
+
+<div algorithm>
+To <dfn>match a federation request</dfn> given a [=registered provider=] |provider|, a
+[=federation request=] |federationRequest|, and an {{IdentityFederationOperatorMetadata}} or null
+|operatorMetadata|, run the following steps. This returns success or failure.
+
+1. Let |config| be |provider|'s [=registered provider/config=].
+1. If |config|["{{IdentityProviderAPIConfig/federations}}"] doesn't [=map/exist=] or doesn't
+    [=list/contain=] |federationRequest|["{{IdentityProviderConfig/federation}}"], return failure.
+1. If |operatorMetadata| is null, or
+    |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
+    return success.
+
+    Note: A federation that doesn't list formats accepts every registered [=IDP=] in it.
+1. Let |format| be the result of [=choose a format=] with |config| and |operatorMetadata|. If
+    |format| is failure, return failure.
+1. Set |config|["`formats`"] to « |format| ».
+
+    Note: This way, a user agent that supports [[DELEGATION]] asks the [=IDP=] for |format|.
+1. Return success.
+
+</div>
+
+If the federation's [=operator metadata=] lists {{IdentityFederationOperatorMetadata/formats}},
+only the registered [=IDPs=] that list one of them in the `formats` member of their
+[=IdP metadata=] [[USERINFO-VC]] are offered ([=choose a format=]). Otherwise, every
+registered [=IDP=] in the federation is offered.
+
+Issue: Should an [=RP=] be able to ask for a format other than the federation's default, or to
+ask for a format without a federation?
+
+<div algorithm>
+To <dfn>choose a format</dfn> given an {{IdentityProviderAPIConfig}} |config| and an
+{{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, run the following steps. This
+returns a [=string=] or failure.
+
+1. Let |formats| be |config|["`formats`"] if it [=map/exists=], and
+    an empty [=list=] otherwise.
+1. If |operatorMetadata| is null, or
+    |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
+    return failure.
+1. [=list/For each=] |format| of |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"]:
+    if |formats| [=list/contains=] |format|, return |format|.
+1. Return failure.
+
+</div>
+
+<div algorithm>
+To <dfn>get the registered accounts</dfn> given an {{IdentityProviderAPIConfig}} |config|, a
+[=registered provider=] |provider|, and a |globalObject|, run the following steps. This returns a
+[=list=] of {{IdentityProviderAccount}}s.
+
+1. If [=get the login status=] for |provider|'s [=registered provider/origin=] is not
+    [=logged-in=], return an empty [=list=].
+1. Return the result of [=create identity credential/fetch accounts=] with |config|, |provider|,
+    and |globalObject|.
+
+</div>
+
+Note: Once the user has registered an [=IDP=], all of its accounts are offered to [=RPs=],
+including accounts that the user signs in to later, because the user agreed to the [=IDP=]
+(with {{IdentityProvider/register()}}, or by typing an identifier), rather than to one account.
+
+<!-- ============================================================ -->
 # Federations # {#federations}
 <!-- ============================================================ -->
 
@@ -267,7 +635,7 @@ responsible for:
     and that every [=IDP=] in it issues. The [=federation operator=] coordinates with them when
     it adds one.
 * Publishing [=operator metadata=] about the federation, such as its
-    [=federation branding|branding=], which the user agent uses in its UI ([[#presentation]]), and
+    [=federation branding|branding=], which the user agent uses in its UI ([[#fedcm-changes]]), and
     its {{IdentityFederationOperatorMetadata/formats}}, if any.
 
 The user agent doesn't need to understand the federation. It only reads the [=operator metadata=],
@@ -461,7 +829,7 @@ example when the user deletes their account.
 <!-- ============================================================ -->
 
 This section defines how an [=IDP=] registers and unregisters itself, and what it
-declares so that the user agent can present it to [=RPs=] later ([[#presentation]]).
+declares so that the user agent can present it to [=RPs=] later ([[#fedcm-changes]]).
 
 ## Registering an IdP ## {#register}
 
@@ -672,341 +1040,6 @@ following steps. This returns a [=registered provider=] or null.
 Note: [=Type an identifier=] doesn't deal with accounts. It only finds, and offers to register, an
 [=IDP=]. The user agent then adds it to the providers of the request, and its accounts and
 sign-in go through [[FEDCM]] as for any other provider.
-
-<span id="account-selection"></span><span id="identifier-chip"></span><span id="handle-chip"></span><span id="sign-in-with-a-handle"></span><span id="sign-in-with-an-identifier"></span><span id="registered-provider-accounts"></span>
-
-<div class="monkeypatch">
-In [=create an IdentityCredential=]:
-
-Change the step "If |providerMap| [=map/is empty=], return (failure, false)" to:
-
-1. If |providerMap| [=map/is empty=]:
-    1. If |federationRequest| is null, or <var ignore>mode</var> is not
-        {{IdentityCredentialRequestOptionsMode/active}}, return (failure, false).
-    1. Otherwise, the user agent MAY continue, only allowing users to [=type an identifier=].
-
-In the "Build UI" step, add the following, once for the whole dialog:
-
-1. If |federationRequest| is not null, the user agent SHOULD add an affordance to
-    [=type an identifier=]. If the user triggers it:
-    1. Let |provider| be the result of [=type an identifier=] with |federationRequest|,
-        |operatorMetadata|, and |globalObject|. If |provider| is null, go to the show accounts
-        step.
-    1. Add |provider| to |providerList|, in place of any provider for the same [=/origin=].
-    1. Run the steps that populate |providerMap| for |provider|, as for each provider in
-        |providerList|, setting |providerMap|[|provider|'s [=registered provider/origin=]] and
-        replacing any value it had, rather than returning (failure, true).
-    1. Add the UI for |providerMap|[|provider|'s [=registered provider/origin=]] as the
-        "Build UI" step does, in place of any UI for that [=/origin=], and go to the show
-        accounts step.
-
-    Note: The user agent can reuse the results of [=create a registered provider=] from
-    [=type an identifier=], rather than repeating them.
-
-</div>
-
-
-<!-- ============================================================ -->
-# Presentation # {#presentation}
-<!-- ============================================================ -->
-
-This section defines how the user agent presents registered [=IDPs=] to the user when an [=RP=]
-calls `navigator.credentials.get()` with a {{IdentityProviderConfig/federation}} rather than a
-{{IdentityProviderConfig/configURL}}, and what the [=RP=] receives.
-
-## Requesting by federation ## {#request-by-federation}
-
-<xmp class="idl">
-partial dictionary IdentityProviderConfig {
-  USVString federation;
-};
-</xmp>
-
-<dl dfn-type="dict-member" dfn-for="IdentityProviderConfig">
-    :   <dfn>federation</dfn>
-    ::  A URL that identifies a federation the [=RP=] accepts, for example
-        `"https://atproto.com"`. When present, {{IdentityProviderConfig/configURL}} is ignored,
-        and the entry stands for every registered [=IDP=] whose [=IdP metadata=] lists this
-        federation in its {{IdentityProviderAPIConfig/federations}}.
-</dl>
-
-An {{IdentityProviderRequestOptions}} whose {{IdentityProviderConfig/federation}} [=map/exists=],
-or whose {{IdentityProviderConfig/configURL}} doesn't, is a <dfn>federation request</dfn>. It
-stands for registered [=IDPs=], rather than for one [=IDP=]. It has to have a
-{{IdentityProviderConfig/federation}}. Otherwise, the request fails.
-
-The other members of a [=federation request=], such as its {{IdentityProviderConfig/clientId}},
-{{IdentityProviderRequestOptions/loginHint}}, {{IdentityProviderRequestOptions/domainHint}},
-{{IdentityProviderRequestOptions/fields}}, and {{IdentityProviderRequestOptions/params}}, apply
-to every registered [=IDP=] it stands for ([=create a registered provider=]). For example, the
-[=IDP=] whose account the user selects receives the {{IdentityProviderConfig/clientId}} as
-`client_id` at its {{IdentityProviderAPIConfig/id_assertion_endpoint}}, as in [[FEDCM]].
-
-Issue: In an open federation, the [=RP=] has no prior relationship with the registered
-[=IDPs=], so it has no client ID that they know. What should `client_id` be, for example the
-[=RP=]'s [=/origin=]? And should the user agent fetch the client metadata endpoint of a
-registered [=IDP=], as [[FEDCM]] does?
-
-If the federation's [=operator metadata=] lists {{IdentityFederationOperatorMetadata/formats}},
-only the registered [=IDPs=] that list one of them in the `formats` member of their
-[=IdP metadata=] [[USERINFO-VC]] are offered ([=choose a format=]). Otherwise, every
-registered [=IDP=] in the federation is offered.
-
-Issue: Should an [=RP=] be able to ask for a format other than the federation's default, or to
-ask for a format without a federation?
-
-<div algorithm>
-To <dfn>choose a format</dfn> given an {{IdentityProviderAPIConfig}} |config| and an
-{{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, run the following steps. This
-returns a [=string=] or failure.
-
-1. Let |formats| be |config|["`formats`"] if it [=map/exists=], and
-    an empty [=list=] otherwise.
-1. If |operatorMetadata| is null, or
-    |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
-    return failure.
-1. [=list/For each=] |format| of |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"]:
-    if |formats| [=list/contains=] |format|, return |format|.
-1. Return failure.
-
-</div>
-
-<div class="monkeypatch">
-In [[FEDCM]], remove the `required` keyword from the {{IdentityProviderConfig/configURL}} member of
-{{IdentityProviderConfig}}.
-
-Every algorithm in [[FEDCM]] that reads {{IdentityProviderConfig/configURL}} from an
-{{IdentityProviderConfig}} passed by the [=RP=] MUST first check that the member [=map/exists=],
-and treat its absence as failure. The one exception is [=create an IdentityCredential=], as
-modified below.
-
-</div>
-
-<div class="monkeypatch">
-In [=create an IdentityCredential=], insert the following steps immediately after the step
-"Let <var ignore>mediation</var> be <var ignore>options</var>'s {{CredentialRequestOptions/mediation}}":
-
-1. Let |federationRequests| be the [=list/items=] of |providerList| that are [=federation requests=].
-1. If |federationRequests|'s [=list/size=] is greater than 1, return (failure, true).
-1. [=list/Remove=] the [=list/items=] of |federationRequests| from |providerList|.
-1. Let |federationRequest| be |federationRequests|[0] if it exists, and null otherwise.
-1. Let |operatorMetadata| be null.
-1. Let |federationBranding| be null.
-1. If |federationRequest| is not null:
-    1. If |federationRequest|["{{IdentityProviderConfig/federation}}"] doesn't [=map/exist=],
-        return (failure, true).
-    1. Set |operatorMetadata| to the result of [=fetch the operator metadata=] with
-        |federationRequest|["{{IdentityProviderConfig/federation}}"] and |globalObject|, or to null
-        if that is failure.
-    1. If |operatorMetadata| is not null, set |federationBranding| to
-        |operatorMetadata|["{{IdentityFederationOperatorMetadata/branding}}"] if it
-        [=map/exists=].
-    1. Let |registered| be the result of [=gather registered providers=] with |federationRequest|,
-        |operatorMetadata|, |providerList|, and |globalObject|.
-    1. [=list/Extend=] |providerList| with |registered|.
-    1. If |providerList|'s [=list/size=] is greater than 1, set the
-        [=registered provider/offered as a choice=] flag of each [=list/item=] of |registered|.
-
-    Note: The user agent can fetch the [=operator metadata=] in parallel with the
-    [=IdP metadata=] of the registered [=IDPs=]. The user agent MAY use |federationBranding| in
-    its account chooser ([[#operator]]).
-
-Note: After these steps, the rest of [=create an IdentityCredential=] processes each
-[=registered provider=] in |providerList| as it does any other provider: it gets its login
-status, [=fetch the config file|fetches its config=], [=create identity credential/fetch
-accounts|fetches its accounts=], shows them in the account chooser (or lets the user sign in to
-it), and [=fetch an identity assertion|fetches a token=] from it when the user selects one of
-its accounts.
-
-</div>
-
-## Registered providers ## {#registered-providers}
-
-<span id="issuance"></span><span id="hvt-issuance"></span><span id="hvt-format"></span><span id="hvtjwt-format"></span><span id="check-the-authority-of-a-handle-verification-token"></span><span id="resolve-a-handle"></span><span id="resolution-result"></span><span id="resolution-result-issuer"></span><span id="resolution-result-unique-user-identifier"></span><span id="issuer-metadata-members"></span><span id="fetch-the-issuer-metadata"></span><span id="registered-provider-issuer-metadata"></span><span id="dom-identityproviderwellknown-vc_issuance_endpoint"></span><span id="dom-identityproviderwellknown-jwks_uri"></span><span id="dom-identityproviderwellknown-formats"></span><span id="dom-identityproviderwellknown-branding"></span>
-
-A <dfn>registered provider</dfn> is an {{IdentityProviderRequestOptions}} that the user agent
-creates for a registered [=IDP=], or for the [=IDP=] of a typed identifier, rather than
-one the [=RP=] passed.
-It has no {{IdentityProviderConfig/configURL}}. The user agent keeps the following associated with
-it:
-
-<dl dfn-for="registered provider">
-    :   <dfn>origin</dfn>
-    ::  <span id="registered-provider-issuer"></span>The [=/origin=] of its [=IDP=].
-    :   <dfn>config</dfn>
-    ::  Its [=IDP=]'s [=IdP metadata=], read as an {{IdentityProviderAPIConfig}} by
-        [=fetch the registered config=].
-    :   <dfn>typed identifier</dfn>
-    ::  <span id="registered-provider-typed-handle"></span>The identifier that the user typed to find this [=IDP=], as
-        [=discover an identifier's IdP=] returned it, or null. Initially null.
-    :   <dfn>offered as a choice</dfn>
-    ::  A flag, initially unset. It is set when the request has more than one [=IDP=], so that the
-        user chooses which [=IDP=] to sign in to, rather than the user agent opening the login
-        dialog of each [=IDP=] the user is [=logged-out=] of.
-</dl>
-
-A [=registered provider=] has no config URL. Instead, the user agent uses its [=IDP=]'s
-[=IdP metadata=], the [=well-known file=] of [[FEDCM]] on the [=IDP=]'s [=/origin=], as
-its [=config file=]. Whatever members it has, such as
-{{IdentityProviderAPIConfig/accounts_endpoint}}, {{IdentityProviderAPIConfig/login_url}},
-{{IdentityProviderAPIConfig/id_assertion_endpoint}}, {{IdentityProviderAPIConfig/branding}}, and
-members that other specifications define, are used as [[FEDCM]] uses the members of a
-[=config file=]. [[FEDCM]] (and the specifications that extend it) decide which ones it needs.
-
-<div class="example" id="example-well-known">
-The [=well-known file=] at `https://social.example/.well-known/web-identity`, of an [=IDP=]
-that issues handle verification tokens [[HVP]] with [[DELEGATION]]:
-
-```json
-{
-  "accounts_endpoint": "/accounts",
-  "login_url": "/login",
-  "vc_issuance_endpoint": "/issue",
-  "jwks_uri": "/jwks.json",
-  "formats": ["hvt+jwt"],
-  "federations": ["https://atproto.com"],
-  "branding": {"name": "Social Example"}
-}
-```
-
-</div>
-
-<div algorithm="fetch the registered config">
-To <dfn>fetch the registered config</dfn> given an [=/origin=] |idp| and a |globalObject|, run
-the following steps. This returns an {{IdentityProviderAPIConfig}} or failure.
-
-1. Let |wellKnownUrl| be the <dfn>well-known URL</dfn> of |idp|: a new [=/URL=] whose
-    [=url/scheme=] is "`https`", [=url/host=] is |idp|'s [=origin/host=], [=url/port=] is
-    |idp|'s [=origin/port=], and [=url/path=] is « "`.well-known`", "`web-identity`" ».
-1. Run the steps of [=fetch the config file=] that fetch the [=config file=] and convert it to an
-    {{IdentityProviderAPIConfig}}, with |wellKnownUrl| in place of the config URL, and
-    |globalObject|. Return the result.
-
-    Note: As in [[FEDCM]], the file is fetched without credentials, without a referrer, and from
-    an opaque origin.
-
-</div>
-
-<div class="monkeypatch">
-A [=registered provider=] has no {{IdentityProviderConfig/configURL}}. In [[FEDCM]]:
-
-* In [=fetch the config file=], if |provider| is a [=registered provider=], return its
-    [=registered provider/config=], without fetching anything.
-* In [=computing the manifest URL=], if the provider is a [=registered provider=], use the
-    [=well-known URL=] of its [=registered provider/origin=] as the base URL, and, instead of
-    checking that the result is [=same origin=] with the config URL, return failure if it isn't
-    [=same site=] with its [=registered provider/origin=].
-* Wherever an algorithm uses the [=url/origin=] of a provider's
-    {{IdentityProviderConfig/configURL}}, for example to get its login status, it uses the
-    [=registered provider/origin=] of a [=registered provider=] instead.
-* The {{IdentityCredential/configURL}} of an {{IdentityCredential}} created for a
-    [=registered provider=] is the empty string. The [=RP=] identifies the [=IDP=] from the
-    token.
-
-</div>
-
-<div algorithm>
-To <dfn>create a registered provider</dfn> given an [=/origin=] |idp|, a
-[=federation request=] or null |federationRequest|, and a |globalObject|, run the following steps.
-This returns a [=registered provider=] or failure.
-
-1. Let |config| be the result of [=fetch the registered config=] with |idp| and |globalObject|.
-    If |config| is failure, return failure.
-1. Let |provider| be a new {{IdentityProviderRequestOptions}}.
-1. If |federationRequest| is not null, then for each member |m| of |federationRequest| other than
-    {{IdentityProviderConfig/federation}} and {{IdentityProviderConfig/configURL}}, set
-    |provider|[|m|] to |federationRequest|[|m|].
-1. Mark |provider| as a [=registered provider=], and set its [=registered provider/origin=] to
-    |idp| and its [=registered provider/config=] to |config|.
-1. Return |provider|.
-
-</div>
-
-<div algorithm>
-To <dfn>match a federation request</dfn> given a [=registered provider=] |provider|, a
-[=federation request=] |federationRequest|, and an {{IdentityFederationOperatorMetadata}} or null
-|operatorMetadata|, run the following steps. This returns success or failure.
-
-1. Let |config| be |provider|'s [=registered provider/config=].
-1. If |config|["{{IdentityProviderAPIConfig/federations}}"] doesn't [=map/exist=] or doesn't
-    [=list/contain=] |federationRequest|["{{IdentityProviderConfig/federation}}"], return failure.
-1. If |operatorMetadata| is null, or
-    |operatorMetadata|["{{IdentityFederationOperatorMetadata/formats}}"] doesn't [=map/exist=],
-    return success.
-
-    Note: A federation that doesn't list formats accepts every registered [=IDP=] in it.
-1. Let |format| be the result of [=choose a format=] with |config| and |operatorMetadata|. If
-    |format| is failure, return failure.
-1. Set |config|["`formats`"] to « |format| ».
-
-    Note: This way, a user agent that supports [[DELEGATION]] asks the [=IDP=] for |format|.
-1. Return success.
-
-</div>
-
-<div algorithm>
-To <dfn>get the registered accounts</dfn> given an {{IdentityProviderAPIConfig}} |config|, a
-[=registered provider=] |provider|, and a |globalObject|, run the following steps. This returns a
-[=list=] of {{IdentityProviderAccount}}s.
-
-1. If [=get the login status=] for |provider|'s [=registered provider/origin=] is not
-    [=logged-in=], return an empty [=list=].
-1. Return the result of [=create identity credential/fetch accounts=] with |config|, |provider|,
-    and |globalObject|.
-
-</div>
-
-Note: Once the user has registered an [=IDP=], all of its accounts are offered to [=RPs=],
-including accounts that the user signs in to later, because the user agreed to the [=IDP=]
-(with {{IdentityProvider/register()}}, or by typing an identifier), rather than to one account.
-
-<div algorithm>
-To <dfn>gather registered providers</dfn> given a [=federation request=] |federationRequest|, an
-{{IdentityFederationOperatorMetadata}} or null |operatorMetadata|, a [=list=] of
-{{IdentityProviderRequestOptions}} |explicitProviders|, and a |globalObject|, run the following
-steps. This returns a [=list=] of [=registered providers=].
-
-1. Let |seenOrigins| be the [=ordered set=] of the [=url/origins=] of the
-    {{IdentityProviderConfig/configURL}}s of |explicitProviders|.
-1. Let |result| be an empty [=list=].
-1. For each |idp| of the [=IDP registry=]:
-    1. If |seenOrigins| [=list/contains=] |idp|, [=iteration/continue=].
-
-        Note: If the [=RP=] also lists this [=IDP=] explicitly, the explicit entry is used and
-        the registration is ignored, so that the same [=IDP=] doesn't appear twice.
-    1. Let |provider| be the result of [=create a registered provider=] with |idp|,
-        |federationRequest|, and |globalObject|. If |provider| is failure, [=iteration/continue=].
-    1. If [=match a federation request=] with |provider|, |federationRequest|, and
-        |operatorMetadata| returns failure, [=iteration/continue=].
-    1. [=list/Append=] |provider| to |result|.
-1. Return |result|.
-
-</div>
-
-Note: [=Gather registered providers=] fetches each registered [=IDP=]'s [=IdP metadata=],
-without credentials, but not its accounts. It doesn't run any [=IdP discovery=].
-[=Create an IdentityCredential=]
-then fetches each [=registered provider=]'s accounts like any other [=IDP=]'s: the user agent
-checks its login status, fetches its accounts, and shows the same UI
-as [[FEDCM]] does when the user is [=logged-out=] or when no account matches.
-
-<div class="monkeypatch">
-In [=handle a logged-out IDP=], insert the following step at the beginning:
-
-1. If |provider| is a [=registered provider=] whose [=registered provider/offered as a choice=]
-    flag is set, return "logged-out".
-
-In [=create an IdentityCredential=], in the "Build UI" step, when the value for a
-[=registered provider=] is "logged-out" and <var ignore>mode</var> is
-{{IdentityCredentialRequestOptionsMode/active}}, the user agent MUST prompt the user whether to
-continue with this [=IDP=], rather than adding nothing or returning (failure, false).
-
-Note: When a request has more than one [=IDP=], each [=IDP=] that the user is [=logged-out=] of is
-then offered as a choice next to the accounts of the [=IDPs=] the user is signed in to, and only
-the one the user chooses opens its login dialog. With a single [=IDP=], [[FEDCM]]'s behavior is
-unchanged.
-
-</div>
 
 <!-- ============================================================ -->
 # Requirements on other parties # {#requirements}
