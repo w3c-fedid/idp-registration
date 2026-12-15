@@ -147,19 +147,24 @@ spec:fetch; type:dfn; for:/; text:response
 
 *This section is non-normative.*
 
-Today, websites that support federated sign-in pick a small number of large [=IDPs=] to show in
-their sign-in flows, because each one takes space and needs a separate integration. Users whose
-identity lives elsewhere (on a smaller provider, a custom domain, or a server they run themselves)
-are left out. By contrast, email verification lets any mail server take part without the website
-allow-listing it.
+Websites that support federated sign-in have to name, in advance, each [=IDP=] they accept. Each
+one needs its own integration, and its own button on the sign-in page, so websites name only a few,
+usually large, [=IDPs=]. Users whose identity lives elsewhere (on a smaller provider, their own
+domain, or a server they run) are left out. Email shows another way: a website accepts an
+address at any mail server, without allow-listing it.
 
-This specification lets the [=user agent=] act as an intermediary that removes the need for
-allow-listing:
+This specification brings that to [[FEDCM]], in three parts:
 
-1. After the user signs in, an [=IDP=] **registers** itself by calling
-    {{IdentityProvider/register()}} from its [=/origin=], with the user's permission.
-1. An [=RP=] **requests** any registered [=IDP=] that belongs to a federation it accepts, by passing
-    a {{IdentityProviderConfig/federation}} instead of a {{IdentityProviderConfig/configURL}}:
+1. An [=IDP=] **registers** itself after the user signs in, with the user's permission:
+
+    <div class="example" id="example-idp-register">
+    ```js
+    await IdentityProvider.register();
+    ```
+    </div>
+
+1. An [=RP=] **requests a federation**, rather than naming [=IDPs=], and gets the registered
+    [=IDPs=] that belong to it, alongside any it names:
 
     <div class="example" id="example-rp-request">
     ```js
@@ -175,82 +180,26 @@ allow-listing:
       }
     });
     ```
-
     </div>
 
-1. A user whose [=IDP=] isn't registered yet can **type an identifier**, for example the handle
-    `@alice.example`. The user agent [=check a typed identifier|discovers=] its [=IDP=] and
-    offers to register that [=IDP=] ([=type an identifier=]).
+1. A user whose [=IDP=] isn't registered yet can **type an identifier**, such as the handle
+    `@alice.example`, whose [=IDP=] the user agent [=check a typed identifier|discovers=] and
+    offers to register ([=type an identifier=]).
 
-Both ways of registering add the same [=/origin=] to the [=IDP registry=]. What is registered is
-the [=IDP=], not an identifier or an account.
+What is registered is the [=IDP=] (its [=/origin=]), not an identifier or an account.
 
-This specification is only about *which* [=IDPs=] the user agent offers. It doesn't change *how*
-the user agent signs the user in with the one they select: a registered [=IDP=] takes part in
-[[FEDCM]]'s flow like any other, and its {{IdentityProviderAPIConfig/id_assertion_endpoint}}
-issues a token for the [=RP=]. (A registered [=IDP=] can also use the Delegation API
-[[DELEGATION]] instead, by listing a `vc_issuance_endpoint`, if the user agent supports it.) The
-examples in this specification use the atproto federation, whose users are identified by a
-handle, and whose [=IDPs=] use [[DELEGATION]] to issue handle verification tokens
-(`hvt+jwt`) [[HVP]].
+This specification changes [[FEDCM]] early in its flow ([[#fedcm-changes]]): when
+[=create an IdentityCredential=] gathers the providers, it replaces a [=federation request=] with
+the registered [=IDPs=] that match it ([[#registered-providers]]). From then on, [[FEDCM]] treats
+them like any other [=IDP=].
 
-Registration changes [[FEDCM]] early in its flow ([[#fedcm-changes]]). In
-[=create an IdentityCredential=], a [=federation request=] is expanded into the registered [=IDPs=]
-that match its requirements (the federation, and its formats if any), which are added to the list
-of providers ([[#registered-providers]]). From that point forward, the rest of [[FEDCM]] runs
-unchanged for them: it fetches their config and their accounts, shows them in the account chooser,
-lets the user sign in, and fetches the token. Registration also lets the user type an identifier in
-the account chooser, whose [=IDP=] is discovered, offered to be registered, and added to the
-providers the same way ([[#user-registration]]). How [=IDPs=] get registered in the first place is
-defined in [[#registry]] and [[#registration]].
+In other words, this specification decides *which* [=IDPs=] the user agent offers, but not *how*
+the user signs in with them. That's the same as for any other [=IDP=]: with its
+{{IdentityProviderAPIConfig/id_assertion_endpoint}}, as [[FEDCM]] defines, or with its
+`vc_issuance_endpoint`, as [[DELEGATION]] defines, if the user agent supports it.
 
-<div class="example" id="example-idp-register">
-After Alice signs in on `https://social.example`, the [=IDP=] sets its login status and registers
-itself:
-
-```js
-await navigator.login.setStatus("logged-in", {
-  accounts: [{ id: "1234", name: "Alice", handle: "@alice.example" }]
-});
-await IdentityProvider.register();
-```
-
-The user agent reads everything it needs from the [=IdP metadata=] of
-`https://social.example`: its [=well-known file=], at
-`https://social.example/.well-known/web-identity`. It tells the user agent where to fetch Alice's
-accounts, where to let her sign in, where to obtain tokens and which formats it issues (here,
-with [[DELEGATION]]), and which federations its accounts belong to:
-
-```json
-{
-  "accounts_endpoint": "/accounts",
-  "login_url": "/login",
-  "vc_issuance_endpoint": "/issue",
-  "jwks_uri": "/jwks.json",
-  "formats": ["hvt+jwt"],
-  "federations": ["https://atproto.com"],
-  "branding": {"name": "Social Example"}
-}
-```
-
-And its {{IdentityProviderAPIConfig/accounts_endpoint}} includes her handle on her account, in
-the `handle` member that [[DELEGATION]] defines for `hvt+jwt`, and in its
-{{IdentityProviderAccount/login_hints}}, so that the user agent can find the account when she
-types it:
-
-```json
-{
-  "accounts": [{
-    "id": "1234",
-    "name": "Alice",
-    "handle": "@alice.example",
-    "login_hints": ["@alice.example"],
-    "picture": "https://social.example/alice.jpg"
-  }]
-}
-```
-
-</div>
+The examples in this specification use the atproto federation, whose [=IDPs=] use [[DELEGATION]]
+to issue handle verification tokens (`hvt+jwt`) [[HVP]].
 
 This specification is written as a set of monkey patches to [[FEDCM]], shown like this:
 
@@ -888,9 +837,8 @@ Note: Because every [=IDP=] in a federation is presented under the federation's 
 users see one recognizable account ("your Atmosphere account") when they save it and when they
 sign in with it, rather than a list of [=IDPs=] they may not recognize.
 
-Note: An [=IDP=] sets its login status to [=logged-in=] before calling
-{{IdentityProvider/register()}}, as in the <a href="#example-idp-register">introduction's
-example</a>. This way, an [=IDP=] can only register itself while the user is signed in to it, and
+Note: An [=IDP=] sets its login status to [=logged-in=] (for example, with
+{{NavigatorLogin/setStatus()}}) before calling {{IdentityProvider/register()}}. This way, an [=IDP=] can only register itself while the user is signed in to it, and
 the prompt can show the user's account.
 
 Note: {{IdentityProvider/register()}} is separate from {{NavigatorLogin/setStatus()}} because a
