@@ -372,13 +372,11 @@ In the "Build UI" step, add the following, once for the whole dialog:
 
 </div>
 
-<!-- ============================================================ -->
-# Registered providers # {#registered-providers}
-<!-- ============================================================ -->
+## Registered providers ## {#registered-providers}
 
 <span id="issuance"></span><span id="hvt-issuance"></span><span id="hvt-format"></span><span id="hvtjwt-format"></span><span id="check-the-authority-of-a-handle-verification-token"></span><span id="resolve-a-handle"></span><span id="resolution-result"></span><span id="resolution-result-issuer"></span><span id="resolution-result-unique-user-identifier"></span><span id="issuer-metadata-members"></span><span id="fetch-the-issuer-metadata"></span><span id="registered-provider-issuer-metadata"></span><span id="dom-identityproviderwellknown-vc_issuance_endpoint"></span><span id="dom-identityproviderwellknown-jwks_uri"></span><span id="dom-identityproviderwellknown-formats"></span><span id="dom-identityproviderwellknown-branding"></span>
 
-This section defines the algorithms that the monkey patches in [[#fedcm-changes]] call.
+The monkey patches above call the following algorithms.
 
 The user agent replaces each [=federation request=] that an [=RP=] passes with one
 {{IdentityProviderRequestOptions}} for each registered [=IDP=] that matches it (and, when the user
