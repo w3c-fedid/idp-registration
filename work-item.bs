@@ -386,8 +386,10 @@ user can choose to sign in to. This specification relies on that, rather than ch
 
 <span id="registered-provider-offered-as-a-choice"></span>
 
-Finally, the account chooser lets the user [=type an identifier=]
-([[#typing-an-identifier]]), whose [=IDP=] is added to the providers like the others:
+Finally, whenever there is a [=federation request=], the user can [=type an identifier=]
+([[#typing-an-identifier]]), whether or not any registered [=IDP=] matches: for example, from an
+"add another account" entry in the account chooser. The [=IDP=] of the typed identifier is then
+added to the providers like the others. This specification doesn't define the UI for it:
 
 <span id="account-selection"></span><span id="identifier-chip"></span><span id="handle-chip"></span><span id="sign-in-with-a-handle"></span><span id="sign-in-with-an-identifier"></span><span id="registered-provider-accounts"></span>
 
@@ -399,12 +401,16 @@ Change the step "If |providerMap| [=map/is empty=], return (failure, false)" to:
 1. If |providerMap| [=map/is empty=]:
     1. If |federationRequest| is null, or <var ignore>mode</var> is not
         {{IdentityCredentialRequestOptionsMode/active}}, return (failure, false).
-    1. Otherwise, the user agent MAY continue, only allowing users to [=type an identifier=].
+    1. Otherwise, continue, so that the user can still [=type an identifier=].
+
+    Note: This way, a user who hasn't registered any [=IDP=] of the federation yet can still bring
+    their own, and the [=RP=] can't tell from the outcome whether the user has.
 
 In the "Build UI" step, add the following, once for the whole dialog:
 
-1. If |federationRequest| is not null, the user agent SHOULD add an affordance to
-    [=type an identifier=]. If the user triggers it:
+1. If |federationRequest| is not null, the user agent MUST let the user [=type an identifier=],
+    whether or not |providerMap| has any [=registered providers=], for example with an "add
+    another account" entry. If the user does:
     1. Let |provider| be the result of [=type an identifier=] with |federationRequest|,
         |operatorMetadata|, and |globalObject|. If |provider| is null, go to the show accounts
         step.
