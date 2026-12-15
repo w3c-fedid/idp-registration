@@ -1119,10 +1119,10 @@ See also the privacy considerations of [[HVP]], [[URL-HANDLES]], and [[EVP]].
 1. When Alice chooses to, the user agent opens the `login_url` with `@alice.example` as the
     `login_hint`. Her server signs her in, and its
     {{IdentityProviderAPIConfig/accounts_endpoint}} returns an account with
-    `{handle: "@alice.example", login_hints: ["@alice.example"]}`.
+    `{id: "1234", handle: "@alice.example", login_hints: ["@alice.example"]}`.
 1. Alice selects that account. Her server's well-known file has a `vc_issuance_endpoint`, so a
     user agent that supports [[DELEGATION]] sends
-    `{"format": "hvt+jwt", "account_id": "@alice.example"}` to it, verifies the handle
+    `{"format": "hvt+jwt", "account_id": "1234"}` to it, verifies the handle
     verification token it gets back, which checks that `alice.example` resolves to its `sub`,
     `did:plc:...`, and names its `iss`, and returns it to the [=RP=], bound to the [=RP=]'s origin
     and nonce.

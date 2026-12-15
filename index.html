@@ -1922,11 +1922,11 @@ as <a data-link-type="biblio" href="https://w3c-fedid.github.io/FedCM/"><cite>Fe
       <p>When Alice chooses to, the user agent opens the <code>login_url</code> with <code>@alice.example</code> as the
 <code>login_hint</code>. Her server signs her in, and its
 <code class="idl"><a data-link-type="idl" href="https://w3c-fedid.github.io/FedCM/#dom-identityproviderapiconfig-accounts_endpoint" id="ref-for-dom-identityproviderapiconfig-accounts_endpoint①①">accounts_endpoint</a></code> returns an account with
-<code>{handle: "@alice.example", login_hints: ["@alice.example"]}</code>.</p>
+<code>{id: "1234", handle: "@alice.example", login_hints: ["@alice.example"]}</code>.</p>
      <li data-md>
       <p>Alice selects that account. Her server’s well-known file has a <code>vc_issuance_endpoint</code>, so a
 user agent that supports <a data-link-type="biblio" href="https://w3c-fedid.github.io/delegation/"><cite>Delegation API</cite></a> sends
-<code>{"format": "hvt+jwt", "account_id": "@alice.example"}</code> to it, verifies the handle
+<code>{"format": "hvt+jwt", "account_id": "1234"}</code> to it, verifies the handle
 verification token it gets back, which checks that <code>alice.example</code> resolves to its <code>sub</code>,
 <code>did:plc:...</code>, and names its <code>iss</code>, and returns it to the <a data-link-type="dfn" href="https://w3c-fedid.github.io/FedCM/#rp" id="ref-for-rp③⑥">RP</a>, bound to the <a data-link-type="dfn" href="https://w3c-fedid.github.io/FedCM/#rp" id="ref-for-rp③⑦">RP</a>’s origin
 and nonce.</p>
