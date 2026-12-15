@@ -118,13 +118,13 @@ const credential = await navigator.credentials.get({
 });
 ```
 
-The browser shows the accounts of the registered IdPs that list that federation, each with its identifier (here, its handle):
+The browser adds the registered IdPs that list that federation to FedCM's account chooser, alongside any IdPs that the RP names with a `configURL`, and shows their accounts, each with its identifier (here, its handle). It also lets the user type an identifier, such as a handle, in the account chooser, whose IdP the browser then adds too (see step 3). From then on, it's FedCM: what happens after the user selects an account is the same as for any other IdP (or Delegation, if the IdP has a `vc_issuance_endpoint`).
 
 <img width="784" height="745" alt="Account chooser" src="https://github.com/user-attachments/assets/c4b9050d-95cd-439e-a7a5-013d0621d1a1" />
 
 The federation's `formats` (see the operator file above) decide what kind of token the RP gets: here, a handle verification token. The operator picks formats that every RP in the federation can verify and that every IdP in it issues, and coordinates with them when it adds one.
 
-**3. The user can type an identifier**, such as a handle, whose IdP isn't registered yet. The browser discovers the identifier's IdP, as the federation's format defines (for a handle, by resolving it as HVP defines; for an email address, by looking up its domain's DNS record as EVP defines), and offers to register that IdP:
+**3. The user can type an identifier**, such as a handle, whose IdP isn't registered yet. The browser discovers the identifier's IdP (for a handle, by resolving it as HVP defines; for an email address, by looking up its domain's DNS record as EVP defines), and offers to register that IdP:
 
 <img width="784" height="745" alt="Add another account" src="https://github.com/user-attachments/assets/99260e89-4e32-417d-96a7-45cb60b6dd8a" />
 
@@ -152,7 +152,7 @@ All of these are extensions of FedCM, and each can be used with or without the o
 
 For example, an open federation could be made of IdPs that each have an `id_assertion_endpoint` (mediation), or of IdPs that each have a `vc_issuance_endpoint` (delegation). And an RP can invoke Delegation either by naming an issuer with a `configURL`, or by naming a `federation`.
 
-When an open federation is delegated, Delegation's formats (e.g. `userinfo+jwt`, `evt+jwt`, `hvt+jwt`) define what each account carries, how the browser discovers the IdP of an identifier that the user types, and how the browser and the RP check that the IdP is an authority for the token. This proposal doesn't depend on any specific format: the federation's operator chooses them.
+This proposal doesn't depend on Delegation. The only place where it depends on a kind of identifier is when the user types one: the browser discovers its IdP as the identifier's protocol defines, e.g. by resolving a handle ([HVP](https://samuelgoto.github.io/handle-verification/draft-goto-handle-verification.html)) or by looking up an email domain's DNS record ([EVP](https://github.com/dickhardt/email-verification)).
 
 # Alternatives considered
 
